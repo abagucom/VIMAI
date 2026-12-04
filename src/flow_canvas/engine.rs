@@ -926,11 +926,9 @@ impl AgentFlowCanvas {
     }
 
     pub fn add_custom_card_for_context(&mut self) -> (String, bool) {
-        if let Some(sel_id) = self.selected_card_id.clone() {
-            if let Some(loop_id) = self.parent_loop_id_of(&sel_id) {
-                if let Some(new_id) = self.add_inner_card_to_loop(&loop_id) {
-                    return (new_id, true);
-                }
+        if let Some(loop_id) = self.selected_loop_target_id() {
+            if let Some(new_id) = self.add_inner_card_to_loop(&loop_id) {
+                return (new_id, true);
             }
         }
         (self.add_custom_card(), false)
@@ -1388,16 +1386,7 @@ impl AgentFlowCanvas {
     }
 
     pub fn add_custom_card(&mut self) -> String {
-        let exec = ExecutionKind::Parallel;
-        let id = self.add_custom_card_with_details("", exec);
-
-        // Auto-connect to previously selected card if present
-        let cards_len = self.cards.len();
-        if cards_len >= 2 {
-            let prev_id = self.cards[cards_len - 2].id.clone();
-            self.connect(&prev_id, &id);
-        }
-        id
+        self.add_custom_card_with_details("", ExecutionKind::Parallel)
     }
 
     pub fn disconnect_outgoing(&mut self, card_id: &str) -> bool {
@@ -2210,6 +2199,8 @@ impl AgentFlowCanvas {
             KeyCode::Esc => {
                 if self.drag_state != DragState::None {
                     self.drag_state = DragState::None;
+                } else {
+                    self.selected_card_id = None;
                 }
                 CanvasAction::None
             }

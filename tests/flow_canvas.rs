@@ -1613,7 +1613,7 @@ fn test_vimai_app_tab_navigates_panes_and_arrows_navigate_cards() {
 #[test]
 fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     use vimai::app::types::SECONDARY_PANE_ID;
-    use vimai::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus};
+    use vimai::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind};
 
     let dir = tempfile::tempdir().unwrap();
     let mut app = VimaiApp::new(dir.path()).unwrap();
@@ -1637,6 +1637,17 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
 
     app.handle_key_event(KeyCode::Char('C'), KeyModifiers::SHIFT);
     assert!(app.active_flow_canvas().selected_card().unwrap().schedule.is_some());
+
+    // Pressing 'n' while on a Loop adds an inner card inside that Loop; 'x' removes it; 'k' toggles back to Task
+    let loop_id = app.active_flow_canvas().selected_card_id.clone().unwrap();
+    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().cards.len(), 1);
+    assert_eq!(app.active_flow_canvas().get_card(&loop_id).unwrap().inner_cards.len(), 2);
+    app.handle_key_event(KeyCode::Char('x'), KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().get_card(&loop_id).unwrap().inner_cards.len(), 1);
+    app.active_flow_canvas_mut().selected_card_id = Some(loop_id.clone());
+    app.handle_key_event(KeyCode::Char('k'), KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().selected_card().unwrap().card_kind, CardKind::Task);
 
     // F2 in AddFlow sidebar must NOT open file rename popup
     app.handle_key_event(KeyCode::F(2), KeyModifiers::empty());
@@ -1720,14 +1731,21 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     assert!(app.active_flow_canvas().selected_card().unwrap().schedule.is_some());
 
     // Unlink ('u'), Link ('l'), DAG cycle rejection, Unlink ('u'), Rearrange ('a')
-    // Adding Card 2 via 'n' already linked Card 1 -> Card 2 with Card 2 selected.
-    // Pressing 'l' from Card 2 would create a cycle Card 2 -> Card 1 and must be rejected.
-    let edges_before = app.active_flow_canvas().edges.len();
-    assert_eq!(edges_before, 1);
+    // Adding Card 2 via 'n' keeps both Card 1 and Card 2 independent (Parallel, 0 edges).
+    assert_eq!(app.active_flow_canvas().edges.len(), 0);
+    assert_eq!(app.active_flow_canvas().selected_card().unwrap().execution_kind, ExecutionKind::Parallel);
+
+    // Move Left to Card 1 and link ('l') -> 1 edge (Card 1 -> Card 2)
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     app.handle_key_event(KeyCode::Char('l'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().edges.len(), 1);
 
-    // Move Left to Card 1, unlink ('u') -> 0 edges, then relink ('l') -> 1 edge (keeps Card 1 selected), then unlink again
+    // Move Right to Card 2: pressing 'l' would create a cycle Card 2 -> Card 1 and must be rejected.
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    app.handle_key_event(KeyCode::Char('l'), KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().edges.len(), 1);
+
+    // Move Left to Card 1, unlink ('u') -> 0 edges, then relink ('l') -> 1 edge, then unlink again
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     app.handle_key_event(KeyCode::Char('u'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().edges.len(), 0);
@@ -2068,7 +2086,7 @@ fn test_link_popup_asks_card_number_for_acyclic_targets_only() {
 
 #[test]
 fn test_loop_always_contains_initial_card_and_blocks_deleting_last() {
-    use vimai::flow_canvas::card::{CardKind, CardPayloadKind};
+    use vimai::flow_canvas::card::{CardKind, CardPayloadKind, ExecutionKind};
     use vimai::flow_canvas::render::render_canvas;
 
     let mut canvas = AgentFlowCanvas::new_empty();
@@ -2088,16 +2106,48 @@ fn test_loop_always_contains_initial_card_and_blocks_deleting_last() {
     assert!(matches!(del_act, CanvasAction::StatusMessage(msg) if msg.contains("at least 1 card")));
     assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 1);
 
-    // 3. Adding a second inner card via 'm' succeeds, and now deleting inner1 works
+    // 3. Adding inner cards via 'n' works both when Loop is selected and when an inner card is selected, and leaves them independent (Parallel, 0 inner_edges)
     canvas.selected_card_id = Some(loop_id.clone());
+    let add_n_loop = canvas.handle_key(KeyCode::Char('n'), KeyModifiers::empty());
+    assert!(matches!(add_n_loop, CanvasAction::StatusMessage(msg) if msg.contains("inner card")));
+    assert_eq!(canvas.cards.len(), 1);
+    assert!(canvas.edges.is_empty());
+    let loop_after_n1 = canvas.get_card(&loop_id).unwrap();
+    assert_eq!(loop_after_n1.inner_cards.len(), 2);
+    assert!(loop_after_n1.inner_edges.is_empty());
+
+    // Selecting an inner card and pressing 'n' also adds an independent Parallel card inside the same Loop
+    let inner2_id = canvas.selected_card_id.clone().unwrap();
+    assert_eq!(canvas.get_card(&inner2_id).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert!(canvas.parent_loop_id_of(&inner2_id).as_deref() == Some(loop_id.as_str()));
+    let add_n_inner = canvas.handle_key(KeyCode::Char('n'), KeyModifiers::empty());
+    assert!(matches!(add_n_inner, CanvasAction::StatusMessage(msg) if msg.contains("inner card")));
+    let inner3_id = canvas.selected_card_id.clone().unwrap();
+    assert_eq!(canvas.get_card(&inner3_id).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 3);
+    assert!(canvas.get_card(&loop_id).unwrap().inner_edges.is_empty());
+
+    // Pressing 'm' still adds inside the Loop, and deleting extra inner cards works while >= 1 remain
     let add_act = canvas.handle_key(KeyCode::Char('m'), KeyModifiers::empty());
     assert!(matches!(add_act, CanvasAction::StatusMessage(msg) if msg.contains("inner card")));
-    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 2);
+    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 4);
 
-    canvas.selected_card_id = Some(inner1_id.clone());
-    let ok_del = canvas.handle_key(KeyCode::Char('x'), KeyModifiers::empty());
-    assert!(matches!(ok_del, CanvasAction::StatusMessage(msg) if msg.contains("Removed card from Loop")));
+    for extra in canvas
+        .get_card(&loop_id)
+        .unwrap()
+        .inner_cards
+        .iter()
+        .skip(1)
+        .map(|c| c.id.clone())
+        .collect::<Vec<_>>()
+    {
+        canvas.selected_card_id = Some(extra);
+        let ok_del = canvas.handle_key(KeyCode::Char('x'), KeyModifiers::empty());
+        assert!(matches!(ok_del, CanvasAction::StatusMessage(msg) if msg.contains("Removed card from Loop")));
+    }
     assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 1);
+
+    // Pressing Esc exits Loop context so 'n' adds an outer card again (verified after [+ Card] below)
 
     // 4. Clicking [+ Card] directly inside the Loop header adds another inner card
     let rendered = render_canvas(&canvas, area)
@@ -2113,10 +2163,25 @@ fn test_loop_always_contains_initial_card_and_blocks_deleting_last() {
     assert!(matches!(btn_act, CanvasAction::StatusMessage(msg) if msg.contains("inner card")));
     assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 2);
 
-    // 5. Converting a Task card to Loop via 'k' or 'f' also auto-creates 1 inner card
-    canvas.selected_card_id = None;
-    let task_id = canvas.add_custom_card_with_kind("Convert me", CardKind::Task, CardPayloadKind::Prompt);
+    // 5. Pressing Esc exits Loop context so 'n' creates an independent Parallel outer card; converting it to Loop via 'f' auto-creates 1 inner card
+    canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert!(canvas.selected_card_id.is_none());
+    canvas.handle_key(KeyCode::Char('n'), KeyModifiers::empty());
+    assert_eq!(canvas.cards.len(), 2);
+    assert!(canvas.edges.is_empty());
+    let task_id = canvas.selected_card_id.clone().unwrap();
+    assert_eq!(canvas.get_card(&task_id).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert!(canvas.parent_loop_id_of(&task_id).is_none());
     assert!(canvas.get_card(&task_id).unwrap().inner_cards.is_empty());
+
+    // Pressing 'n' again while selected on an outer Task card ALSO creates an independent Parallel outer card (no auto-link)
+    canvas.handle_key(KeyCode::Char('n'), KeyModifiers::empty());
+    assert_eq!(canvas.cards.len(), 3);
+    assert!(canvas.edges.is_empty());
+    let outer3_id = canvas.selected_card_id.clone().unwrap();
+    assert_eq!(canvas.get_card(&outer3_id).unwrap().execution_kind, ExecutionKind::Parallel);
+    canvas.delete_selected();
+
     canvas.selected_card_id = Some(task_id.clone());
     canvas.handle_key(KeyCode::Char('f'), KeyModifiers::empty());
     assert_eq!(canvas.get_card(&task_id).unwrap().card_kind, CardKind::Loop);

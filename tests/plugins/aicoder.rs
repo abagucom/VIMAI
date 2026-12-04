@@ -2244,9 +2244,24 @@ fn aicoder_loop_executes_inner_cards_and_persists_loop_hierarchy() {
     let del_cmds = plugin.handle_key(KeyCode::Char('x'), KeyModifiers::empty(), &cfg);
     assert!(del_cmds.iter().any(|c| matches!(c, SidebarCommand::SetStatus(m) if m.contains("at least 1 card"))));
 
-    // Add 2nd inner card using sidebar shortcut 'm'
+    // Pressing 'n' in sidebar while Loop is selected adds a 2nd inner card inside that Loop
+    plugin.custom_flow_workflow.canvas.selected_card_id = Some(loop_id.clone());
+    let add_n_cmds = plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    assert!(add_n_cmds.iter().any(|c| matches!(c, SidebarCommand::SetStatus(m) if m.contains("Added inner card"))));
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 1);
+    assert_eq!(
+        plugin.custom_flow_workflow.canvas.get_card(&loop_id).unwrap().inner_cards.len(),
+        2
+    );
+
+    // Pressing 'm' while an inner card is selected adds a 3rd inner card, then 'x' deletes that extra inner card
     let add_cmds = plugin.handle_key(KeyCode::Char('m'), KeyModifiers::empty(), &cfg);
     assert!(add_cmds.iter().any(|c| matches!(c, SidebarCommand::SetStatus(m) if m.contains("Added inner card"))));
+    assert_eq!(
+        plugin.custom_flow_workflow.canvas.get_card(&loop_id).unwrap().inner_cards.len(),
+        3
+    );
+    let _ = plugin.handle_key(KeyCode::Char('x'), KeyModifiers::empty(), &cfg);
     assert_eq!(
         plugin.custom_flow_workflow.canvas.get_card(&loop_id).unwrap().inner_cards.len(),
         2

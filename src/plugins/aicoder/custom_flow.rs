@@ -744,14 +744,12 @@ impl AddFlowWorkflow {
     }
 
     pub fn add_card_for_context(&mut self) -> (String, bool) {
-        if let Some(sel_id) = self.canvas.selected_card_id.clone() {
-            if let Some(loop_id) = self.canvas.parent_loop_id_of(&sel_id) {
-                if let Some(new_id) = self.canvas.add_inner_card_to_loop(&loop_id) {
-                    self.sync_prompt_from_selected();
-                    self.status = format!("Added inner card [{}]", new_id);
-                    self.autosave();
-                    return (new_id, true);
-                }
+        if let Some(loop_id) = self.canvas.selected_loop_target_id() {
+            if let Some(new_id) = self.canvas.add_inner_card_to_loop(&loop_id) {
+                self.sync_prompt_from_selected();
+                self.status = format!("Added inner card [{}]", new_id);
+                self.autosave();
+                return (new_id, true);
             }
         }
         (self.add_card("", ExecutionKind::Parallel), false)
