@@ -203,6 +203,24 @@ impl VimaiApp {
             }
             other => {
                 if let Ok(id) = other.parse::<u32>() {
+                    if self.flow_canvas_active
+                        && (id == PRIMARY_PANE_ID || self.flow_terminal_collapsed)
+                    {
+                        let next_collapsed = if id == PRIMARY_PANE_ID {
+                            !self.flow_terminal_collapsed
+                        } else {
+                            false
+                        };
+                        self.set_flow_terminal_collapsed(next_collapsed);
+                        let msg = if next_collapsed {
+                            "Expanded Flow Canvas (Terminal Hidden)"
+                        } else {
+                            "Restored Terminal in Flow Mode"
+                        };
+                        self.status_message = Some(msg.to_string());
+                        self.announce(msg);
+                        return;
+                    }
                     if self.maximized_pane == Some(id) {
                         self.maximized_pane = None;
                         let label = self.focused_pane_accessible_label();
@@ -221,18 +239,38 @@ impl VimaiApp {
         }
     }
 
+    /// Updates whether the terminal pane is hidden in flow mode and keeps focus/maximize consistent.
+    fn set_flow_terminal_collapsed(&mut self, collapsed: bool) {
+        self.flow_terminal_collapsed = collapsed;
+        self.maximized_pane = None;
+        if collapsed
+            && self
+                .focused
+                .parse::<u32>()
+                .ok()
+                .is_some_and(|id| id != PRIMARY_PANE_ID)
+        {
+            self.focused = PRIMARY_PANE_ID.to_string();
+        }
+    }
+
     fn activate_flow_canvas(
         &mut self,
         mode: Option<crate::app::types::FlowCanvasMode>,
         focus_primary: bool,
     ) {
+        let was_active = self.flow_canvas_active;
         if let Some(m) = mode {
             self.flow_canvas_mode = m;
         }
         self.flow_canvas_active = true;
-        self.flow_terminal_collapsed = false;
+        if !was_active {
+            self.set_flow_terminal_collapsed(true);
+        }
         if focus_primary {
-            self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
+            self.focused = PRIMARY_PANE_ID.to_string();
+        } else if self.flow_terminal_collapsed {
+            self.set_flow_terminal_collapsed(true);
         }
         self.active_flow_canvas_mut().rearrange_cards();
     }
@@ -251,18 +289,19 @@ impl VimaiApp {
 
     pub fn close_flow_canvas(&mut self) {
         self.flow_canvas_active = false;
+        self.flow_terminal_collapsed = false;
     }
 
     pub fn toggle_flow_canvas(&mut self) {
         if self.flow_canvas_active {
-            self.flow_canvas_active = false;
+            self.close_flow_canvas();
         } else {
             self.activate_flow_canvas(None, true);
         }
     }
 
     pub fn toggle_flow_terminal(&mut self) {
-        self.flow_terminal_collapsed = !self.flow_terminal_collapsed;
+        self.set_flow_terminal_collapsed(!self.flow_terminal_collapsed);
     }
 
     pub fn is_flow_canvas_active(&self) -> bool {

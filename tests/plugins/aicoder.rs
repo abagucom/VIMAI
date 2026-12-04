@@ -1797,7 +1797,15 @@ fn test_arrow_keys_only_navigation_across_ui_and_aicoder() {
     assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
     assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(c2.as_str()));
 
-    // 8b. Tab moves straight between panes: terminal -> sidebarNav -> sidebar
+    // 8b. When terminal is hidden in flow mode, Tab skips it; Alt+z shows terminal and Tab visits it:
+    assert!(app.flow_terminal_collapsed);
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // skips hidden terminal -> sidebarNav
+    assert_eq!(app.focused, "sidebarNav");
+    app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT); // back to Flow Canvas
+    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
+
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT); // Alt+z shows terminal
+    assert!(!app.flow_terminal_collapsed);
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to terminal
     assert_eq!(app.focused, vimai::app::SECONDARY_PANE_ID.to_string());
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to sidebarNav

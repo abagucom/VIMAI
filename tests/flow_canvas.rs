@@ -933,7 +933,7 @@ fn test_disconnect_only_disconnects_right_side_downstream_cards() {
 }
 
 #[test]
-fn test_flow_mode_shows_terminal_by_default() {
+fn test_flow_mode_hides_terminal_by_default_and_alt_z_shows_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = VimaiApp::new(dir.path()).unwrap();
 
@@ -941,30 +941,62 @@ fn test_flow_mode_shows_terminal_by_default() {
     assert!(!app.is_flow_canvas_active());
     assert!(!app.flow_terminal_collapsed);
 
-    // Open Flow Canvas -> terminal stays visible
+    let render_screen = |app: &mut VimaiApp| -> String {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 40)).unwrap();
+        terminal.draw(|f| app.render(f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let mut rendered = String::new();
+        for y in 0..40 {
+            for x in 0..140 {
+                rendered.push_str(buf[(x, y)].symbol());
+            }
+            rendered.push('\n');
+        }
+        rendered
+    };
+
+    // Open Flow Canvas -> terminal is hidden by default
     app.open_flow_canvas();
     assert!(app.is_flow_canvas_active());
-    assert!(!app.flow_terminal_collapsed);
+    assert!(app.flow_terminal_collapsed);
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
 
-    // Open Custom Flow Canvas -> terminal stays visible
+    let rendered_hidden = render_screen(&mut app);
+    assert!(rendered_hidden.contains("Flow Bar:"), "Expected Flow Canvas rendered");
+    assert!(!rendered_hidden.contains("TERMINAL"), "Expected Terminal hidden in flow mode");
+    assert!(!rendered_hidden.contains("EDITOR"), "Editor must not be shown in flow mode");
+
+    // Pressing Alt+z shows the terminal again
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(!app.flow_terminal_collapsed);
+    assert_eq!(app.maximized_pane, None);
+
+    let rendered_shown = render_screen(&mut app);
+    assert!(rendered_shown.contains("Flow Bar:"), "Expected Flow Canvas rendered in top pane");
+    assert!(rendered_shown.contains("TERMINAL"), "Expected Terminal pane shown after Alt+z");
+    assert!(!rendered_shown.contains("EDITOR"), "Editor must not be shown in flow mode");
+
+    // Calling open_custom_flow_canvas while already in flow mode preserves user's Alt+z toggle
     app.open_custom_flow_canvas();
     assert!(app.is_flow_canvas_active());
     assert!(!app.flow_terminal_collapsed);
 
-    // Render full app and verify both Flow Canvas and Terminal pane are shown
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 40)).unwrap();
-    terminal.draw(|f| app.render(f)).unwrap();
-    let buf = terminal.backend().buffer();
-    let mut rendered = String::new();
-    for y in 0..40 {
-        for x in 0..140 {
-            rendered.push_str(buf[(x, y)].symbol());
-        }
-        rendered.push('\n');
-    }
-    assert!(rendered.contains("Flow Bar:"), "Expected Flow Canvas rendered in top pane");
-    assert!(rendered.contains("TERMINAL"), "Expected Terminal pane rendered in flow mode");
-    assert!(!rendered.contains("EDITOR"), "Editor must not be shown in flow mode");
+    // Pressing Alt+z again hides the terminal again
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(app.flow_terminal_collapsed);
+
+    let rendered_rehidden = render_screen(&mut app);
+    assert!(rendered_rehidden.contains("Flow Bar:"));
+    assert!(!rendered_rehidden.contains("TERMINAL"));
+
+    // Closing flow mode and re-entering hides terminal by default again
+    app.close_flow_canvas();
+    assert!(!app.is_flow_canvas_active());
+    assert!(!app.flow_terminal_collapsed);
+    app.open_custom_flow_canvas();
+    assert!(app.is_flow_canvas_active());
+    assert!(app.flow_terminal_collapsed);
 }
 
 #[test]
@@ -1465,7 +1497,15 @@ fn test_vimai_app_tab_navigates_panes_and_arrows_navigate_cards() {
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
     assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("spec"));
 
-    // Tab moves directly to the next pane (terminal), NOT through every card
+    // Terminal is hidden by default in flow mode, so Tab skips hidden terminal -> sidebarNav
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+    app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
+    // Pressing Alt+z shows the terminal, after which Tab moves directly into terminal
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(!app.flow_terminal_collapsed);
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
 
@@ -1541,14 +1581,14 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = VimaiApp::new(dir.path()).unwrap();
 
-    // 1. Activate AI Coder in sidebar -> opens Custom Flow Canvas with Terminal visible and no EDITOR tab
+    // 1. Activate AI Coder in sidebar -> opens Custom Flow Canvas with Terminal hidden and no EDITOR tab
     let cmds = app.sidebar_host.activate_view("aicoder");
     for c in cmds {
         app.apply_sidebar_command(c);
     }
     app.focused = "sidebar".to_string();
     assert!(app.is_flow_canvas_active());
-    assert!(!app.flow_terminal_collapsed);
+    assert!(app.flow_terminal_collapsed);
     assert!(!app.build_tab_bar_line(PRIMARY_PANE_ID, true).to_string().contains("EDITOR"));
 
     // 2. Sidebar AddFlow shortcuts with Shift modifiers and F2
@@ -1703,16 +1743,25 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     app.handle_key_event(KeyCode::Char('F'), KeyModifiers::SHIFT);
     assert!(app.is_flow_canvas_active());
 
-    // Global Alt+z maximize/restore & Tab into Terminal pane still work
+    // Global Alt+z shows/hides terminal in flow mode & Tab into Terminal pane works when shown
+    assert!(app.flow_terminal_collapsed);
     app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
-    assert_eq!(app.maximized_pane, Some(PRIMARY_PANE_ID));
+    assert!(!app.flow_terminal_collapsed);
     app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
-    assert_eq!(app.maximized_pane, None);
+    assert!(app.flow_terminal_collapsed);
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(!app.flow_terminal_collapsed);
 
     app.active_flow_canvas_mut().cards.clear();
     app.active_flow_canvas_mut().selected_card_id = None;
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+
+    // Alt+z on visible Terminal pane maximizes/restores it
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert_eq!(app.maximized_pane, Some(SECONDARY_PANE_ID));
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert_eq!(app.maximized_pane, None);
 }
 
 #[test]

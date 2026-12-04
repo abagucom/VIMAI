@@ -83,6 +83,9 @@ impl VimaiApp {
     fn focus_relative_pane(&mut self, delta: isize) {
         let mut leaf_ids = Vec::new();
         collect_leaf_ids(&self.layout, &mut leaf_ids);
+        if self.flow_canvas_active && self.flow_terminal_collapsed {
+            leaf_ids.retain(|&id| id == PRIMARY_PANE_ID);
+        }
         let targets = Self::build_focus_targets(&leaf_ids);
         self.focused = Self::resolve_relative_focus_target(&targets, &self.focused, delta);
         if let Ok(id) = self.focused.parse::<u32>() {
@@ -149,6 +152,7 @@ impl VimaiApp {
         let new_id = self.next_pane_id;
         self.next_pane_id += 1;
         self.maximized_pane = None;
+        self.flow_terminal_collapsed = false;
 
         if split_leaf(&mut self.layout, active_id, new_id, direction) {
             let env_map = ConfigManager::load_env_bindings(&self.cwd);
@@ -329,7 +333,9 @@ impl VimaiApp {
 
     pub fn handle_panes_click(&mut self, panes_area: ratatui::layout::Rect, col: u16, row: u16) {
         let mut pane_rects = Vec::new();
-        if let Some(max_id) = self.maximized_pane {
+        if self.flow_canvas_active && self.flow_terminal_collapsed {
+            pane_rects.push((PRIMARY_PANE_ID, panes_area));
+        } else if let Some(max_id) = self.maximized_pane {
             pane_rects.push((max_id, panes_area));
         } else {
             crate::layout::compute_layout_rects(&self.layout, panes_area, &mut pane_rects);
