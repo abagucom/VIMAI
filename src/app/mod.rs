@@ -84,6 +84,7 @@ impl VimaiApp {
             accessibility_help_popup: AccessibilityHelpPopup::default(),
             pending_chord: None,
             active_file: None,
+            comparing_files: Vec::new(),
             file_watcher: crate::watcher::FileWatcher::new(),
             pending_editor_reload: false,
             editing_file_override: None,

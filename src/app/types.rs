@@ -64,6 +64,7 @@ pub struct VimaiApp {
     pub accessibility_help_popup: AccessibilityHelpPopup,
     pub pending_chord: Option<crate::input::KeyCombo>,
     pub active_file: Option<PathBuf>,
+    pub comparing_files: Vec<PathBuf>,
     pub file_watcher: crate::watcher::FileWatcher,
     pub pending_editor_reload: bool,
     pub editing_file_override: Option<bool>,

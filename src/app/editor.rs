@@ -50,6 +50,44 @@ impl VimaiApp {
         }
     }
 
+    fn relative_or_full_path(&self, path: &Path) -> String {
+        let rel_path = path.strip_prefix(&self.cwd).unwrap_or(path);
+        if rel_path.as_os_str().is_empty() {
+            path.to_string_lossy().to_string()
+        } else {
+            rel_path.to_string_lossy().to_string()
+        }
+    }
+
+    fn format_vim_path(&self, path: &Path) -> String {
+        self.relative_or_full_path(path).replace(' ', "\\ ")
+    }
+
+    fn format_shell_path(&self, path: &Path) -> String {
+        shell_words::quote(&self.relative_or_full_path(path)).into_owned()
+    }
+
+    fn build_vimdiff_compare_launch_command(&self, paths: &[PathBuf]) -> String {
+        let vimdiff_bin = Self::vimdiff_command_name();
+        let args: Vec<String> = paths.iter().map(|p| self.format_shell_path(p)).collect();
+        format!("{} {}", vimdiff_bin, args.join(" "))
+    }
+
+    fn build_vimdiff_compare_ex_command(&self, paths: &[PathBuf]) -> String {
+        let mut cmd = format!(
+            "\x1b:set autoread\r:silent! only\r:diffoff!\r:edit! {}\r",
+            self.format_vim_path(&paths[0])
+        );
+        for p in &paths[1..] {
+            cmd.push_str(&format!(
+                ":rightbelow vert diffsplit {}\r",
+                self.format_vim_path(p)
+            ));
+        }
+        cmd.push_str(":wincmd t\r");
+        cmd
+    }
+
     /// Checks if a file exists in git HEAD and has modifications compared to HEAD.
     pub fn is_file_changed(&self, path: &Path) -> bool {
         let rel_path = path.strip_prefix(&self.cwd).unwrap_or(path);
@@ -338,31 +376,27 @@ impl VimaiApp {
             None
         };
 
+        let restart_cmd = if self.comparing_files.len() >= 2 {
+            self.build_vimdiff_compare_launch_command(&self.comparing_files)
+        } else if let Some(ref path) = self.active_file {
+            let escaped_path = self.format_vim_path(path);
+            if let Some(ref orig_path) = orig_diff_file {
+                let orig_escaped = orig_path.to_string_lossy().replace(' ', "\\ ");
+                let vimdiff_bin = Self::vimdiff_command_name();
+                format!(
+                    "{} -c \"wincmd h | setlocal readonly buftype=nowrite | wincmd l\" {} {}",
+                    vimdiff_bin, orig_escaped, escaped_path
+                )
+            } else {
+                format!("{} {}", Self::editor_command_name(), escaped_path)
+            }
+        } else {
+            Self::editor_command_name().to_string()
+        };
+
         if !is_alive {
             let env_map = crate::config::ConfigManager::load_env_bindings(&self.cwd);
             let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
-            let editor_cmd = Self::editor_command_name();
-            let cmd = if let Some(ref path) = self.active_file {
-                let rel_path = path.strip_prefix(&self.cwd).unwrap_or(path);
-                let path_str = if rel_path.as_os_str().is_empty() {
-                    path.to_string_lossy().to_string()
-                } else {
-                    rel_path.to_string_lossy().to_string()
-                };
-                let escaped_path = path_str.replace(' ', "\\ ");
-                if let Some(ref orig_path) = orig_diff_file {
-                    let orig_escaped = orig_path.to_string_lossy().replace(' ', "\\ ");
-                    let vimdiff_bin = Self::vimdiff_command_name();
-                    format!(
-                        "{} -c \"wincmd h | setlocal readonly buftype=nowrite | wincmd l\" {} {}",
-                        vimdiff_bin, orig_escaped, escaped_path
-                    )
-                } else {
-                    format!("{} {}", editor_cmd, escaped_path)
-                }
-            } else {
-                editor_cmd.to_string()
-            };
             let (rows, cols) = if let Some(old_session) = self.panes.get(&target_pane) {
                 (old_session.current_rows, old_session.current_cols)
             } else {
@@ -370,7 +404,7 @@ impl VimaiApp {
             };
             if let Ok(mut new_session) = crate::session::PaneSession::new(
                 target_pane,
-                &cmd,
+                &restart_cmd,
                 &self.cwd,
                 &env_vec,
                 self.session_manager.output_tx.clone(),
@@ -384,29 +418,7 @@ impl VimaiApp {
 
         if let Some(session) = self.panes.get_mut(&target_pane) {
             if !Self::is_session_editor(session) {
-                let cmd = if let Some(ref path) = self.active_file {
-                    let rel_path = path.strip_prefix(&self.cwd).unwrap_or(path);
-                    let path_str = if rel_path.as_os_str().is_empty() {
-                        path.to_string_lossy().to_string()
-                    } else {
-                        rel_path.to_string_lossy().to_string()
-                    };
-                    let escaped_path = path_str.replace(' ', "\\ ");
-                    if let Some(ref orig_path) = orig_diff_file {
-                        let orig_escaped = orig_path.to_string_lossy().replace(' ', "\\ ");
-                        let vimdiff_bin = Self::vimdiff_command_name();
-                        format!(
-                            "\x03\x15{} -c \"wincmd h | setlocal readonly buftype=nowrite | wincmd l\" {} {}\r",
-                            vimdiff_bin, orig_escaped, escaped_path
-                        )
-                    } else {
-                        let editor_cmd = Self::editor_command_name();
-                        format!("\x03\x15{} {}\r", editor_cmd, escaped_path)
-                    }
-                } else {
-                    let editor_cmd = Self::editor_command_name();
-                    format!("\x03\x15{}\r", editor_cmd)
-                };
+                let cmd = format!("\x03\x15{}\r", restart_cmd);
                 let _ = session.write_bytes(cmd.as_bytes());
                 self.editing_file_override = Some(true);
             }
@@ -471,6 +483,13 @@ impl VimaiApp {
             if !Self::is_editor_normal_mode(session) {
                 self.pending_editor_reload = true;
                 return false;
+            }
+
+            // When comparing multiple files, reload via checktime without collapsing diff splits
+            if !self.comparing_files.is_empty() {
+                let _ = session.write_bytes(b"\x1b:silent! checktime\r");
+                self.pending_editor_reload = false;
+                return true;
             }
 
             // If file is changed compared to git HEAD, update or switch to vimdiff side by side
@@ -633,6 +652,7 @@ impl VimaiApp {
         }
         crate::swap_file::clean_blank_swap_files(&self.cwd, self.active_file.as_deref(), self.is_active_file_modified());
 
+        self.comparing_files.clear();
         self.active_file = Some(path.to_path_buf());
         self.sidebar_host.notify_active_file(Some(path));
         self.file_watcher.watch_file(path);
@@ -641,6 +661,80 @@ impl VimaiApp {
         if focus {
             self.focused = target_pane.to_string();
         }
+    }
+
+    /// Opens two or more selected files side-by-side in `vimdiff` (or `nvim -d` / `vim -d`) in the primary editor pane.
+    pub fn compare_files_in_editor(&mut self, paths: &[PathBuf]) {
+        if paths.len() < 2 {
+            let msg = "Select at least 2 files to compare (Space to select)".to_string();
+            self.announce_polite(&msg);
+            self.status_message = Some(msg);
+            return;
+        }
+
+        self.close_flow_canvas();
+        for p in paths {
+            process_swap_files(p, &self.config.explorer.swap_file_action, &self.cwd);
+        }
+
+        let mut leaf_ids = Vec::new();
+        collect_leaf_ids(&self.layout, &mut leaf_ids);
+        let target_pane = Self::resolve_open_target_pane_id(&leaf_ids, self.get_active_pane_id());
+
+        let is_alive = if let Some(session) = self.panes.get_mut(&target_pane) {
+            session.is_alive()
+        } else {
+            false
+        };
+
+        let launch_cmd = self.build_vimdiff_compare_launch_command(paths);
+        let ex_cmd = self.build_vimdiff_compare_ex_command(paths);
+        if !is_alive {
+            let env_map = crate::config::ConfigManager::load_env_bindings(&self.cwd);
+            let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
+            let (rows, cols) = if let Some(old_session) = self.panes.get(&target_pane) {
+                (old_session.current_rows, old_session.current_cols)
+            } else {
+                (crate::session::DEFAULT_ROWS, crate::session::DEFAULT_COLS)
+            };
+            if let Ok(mut new_session) = crate::session::PaneSession::new(
+                target_pane,
+                &launch_cmd,
+                &self.cwd,
+                &env_vec,
+                self.session_manager.output_tx.clone(),
+            ) {
+                let _ = new_session.resize(rows, cols);
+                self.panes.insert(target_pane, new_session);
+            }
+        } else if let Some(session) = self.panes.get_mut(&target_pane) {
+            if Self::is_session_editor(session) {
+                let _ = session.write_bytes(ex_cmd.as_bytes());
+            } else {
+                let cmd = format!("\x03\x15{}\r", launch_cmd);
+                let _ = session.write_bytes(cmd.as_bytes());
+            }
+        }
+
+        self.comparing_files = paths.to_vec();
+        self.active_file = Some(paths[0].clone());
+        self.sidebar_host.notify_active_file(Some(&paths[0]));
+        self.file_watcher.watch_file(&paths[0]);
+        self.pending_editor_reload = false;
+        self.editing_file_override = Some(true);
+        self.focused = target_pane.to_string();
+
+        let names: Vec<String> = paths
+            .iter()
+            .map(|p| p.file_name().unwrap_or_default().to_string_lossy().to_string())
+            .collect();
+        let msg = format!(
+            "Comparing with {}: {}",
+            Self::vimdiff_command_name(),
+            names.join(" <-> ")
+        );
+        self.announce_polite(&msg);
+        self.status_message = Some(msg);
     }
 
     pub fn new_file_in_editor(&mut self) {
@@ -652,6 +746,7 @@ impl VimaiApp {
             let cmd = "\x1b:tabnew\r";
             let _ = session.write_bytes(cmd.as_bytes());
         }
+        self.comparing_files.clear();
         self.active_file = Some(PathBuf::from("Untitled"));
         self.sidebar_host.notify_active_file(self.active_file.as_deref());
         self.file_watcher.unwatch();
@@ -681,6 +776,7 @@ impl VimaiApp {
             let cmd = format!("\x1b:w {}\r", path.display());
             let _ = session.write_bytes(cmd.as_bytes());
         }
+        self.comparing_files.clear();
         self.active_file = Some(path.to_path_buf());
         self.sidebar_host.notify_active_file(Some(path));
         self.file_watcher.watch_file(path);
@@ -752,6 +848,7 @@ impl VimaiApp {
                 self.pending_editor_reload = false;
             }
         } else {
+            self.comparing_files.clear();
             self.active_file = None;
             self.file_watcher.unwatch();
             self.pending_editor_reload = false;

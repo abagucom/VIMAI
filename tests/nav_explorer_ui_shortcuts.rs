@@ -122,3 +122,105 @@ fn test_nav_explorer_ui_action_shortcuts_and_cursor_clicks() {
     assert!(plugin.create_mode.is_none());
     assert!(plugin.create_name.is_empty());
 }
+
+#[test]
+fn test_nav_explorer_editor_top_bar_and_multi_file_compare_clicks_and_shortcuts() {
+    use ratatui::layout::Rect;
+    use vimai::app::PRIMARY_PANE_ID;
+
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let file_a = root.join("left.rs");
+    let file_b = root.join("right.rs");
+    fs::write(&file_a, "fn left() {}\n").unwrap();
+    fs::write(&file_b, "fn right() {}\n").unwrap();
+
+    let mut app = VimaiApp::new(root).unwrap();
+
+    // Explorer bar is hidden when another sidebar view (e.g. aicoder / search) is active
+    app.sidebar_host.activate_view("search");
+    let search_rendered = render_app_to_string(&mut app, 120, 40);
+    assert!(!search_rendered.contains("Explorer Bar:"), "Explorer Bar must not show outside nav-explorer mode");
+
+    // Activate nav-explorer mode -> Explorer Bar appears on top of editor pane
+    app.sidebar_host.activate_view("explorer");
+    app.focused = "sidebar".to_string();
+    let rendered = render_app_to_string(&mut app, 120, 40);
+    assert!(rendered.contains("Explorer Bar:"), "Explorer Bar prefix missing above editor");
+    assert!(rendered.contains("[Select (Space)]"), "Select button missing above editor");
+    assert!(rendered.contains("[Compare Diff (c)]"), "Compare Diff button missing above editor");
+    assert!(rendered.contains("[Clear (Esc)]"), "Clear button missing above editor");
+    assert!(rendered.contains("(0 selected)"), "Selected count missing above editor");
+
+    // Select left.rs via clicking [Select (Space)] on the Explorer Bar
+    let left_idx = app
+        .sidebar_host
+        .get_plugin("explorer")
+        .unwrap()
+        .selected_index()
+        .unwrap();
+    let _ = left_idx;
+    let body_area = Rect::new(0, 0, 120, VimaiApp::layout_height(40));
+    let (_, _, panes_area) = app.compute_current_body_layout(body_area);
+
+    // Move explorer cursor to left.rs and click [Select (Space)]
+    let left_row = {
+        let lines = app.sidebar_host.get_plugin("explorer").unwrap().render_lines(40);
+        lines.iter().position(|l| l.contains("left.rs")).unwrap()
+    };
+    app.sidebar_host.set_selected_index(left_row);
+
+    let find_button_coords = |rendered_str: &str, needle: &str| -> (u16, u16) {
+        for (y, line) in rendered_str.lines().enumerate() {
+            if let Some(byte_col) = line.find(needle) {
+                let char_col = line[..byte_col].chars().count();
+                return (char_col as u16 + 2, y as u16);
+            }
+        }
+        panic!("Button '{}' not found in rendered UI", needle);
+    };
+
+    let (sel_x, sel_y) = find_button_coords(&rendered, "[Select (Space)]");
+    app.handle_panes_click(panes_area, sel_x, sel_y);
+    assert_eq!(app.explorer_selected_files_count(), 1);
+    assert_eq!(app.focused, "sidebar");
+
+    // Select right.rs using Space shortcut in nav-explorer
+    let right_row = {
+        let lines = app.sidebar_host.get_plugin("explorer").unwrap().render_lines(40);
+        lines.iter().position(|l| l.contains("right.rs")).unwrap()
+    };
+    app.sidebar_host.set_selected_index(right_row);
+    app.handle_key_event(KeyCode::Char(' '), KeyModifiers::empty());
+    assert_eq!(app.explorer_selected_files_count(), 2);
+
+    let rendered_two = render_app_to_string(&mut app, 120, 40);
+    assert!(rendered_two.contains("(2 selected)"), "Must display (2 selected) on Explorer Bar");
+
+    // Trigger compare via clicking [Compare Diff (c)]
+    let (cmp_x, cmp_y) = find_button_coords(&rendered_two, "[Compare Diff (c)]");
+    app.handle_panes_click(panes_area, cmp_x, cmp_y);
+    assert_eq!(app.comparing_files, vec![file_a.clone(), file_b.clone()]);
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    assert_eq!(app.pane_tab_name(PRIMARY_PANE_ID), "left.rs <-> right.rs [DIFF]");
+
+    // Narrow viewport wraps Explorer Bar cleanly without panicking
+    let narrow_rendered = render_app_to_string(&mut app, 60, 24);
+    assert!(narrow_rendered.contains("Explorer Bar:"));
+    assert!(narrow_rendered.contains("[Compare Diff (c)]"));
+
+    // Clear selection via clicking [Clear (Esc)]
+    let (clr_x, clr_y) = find_button_coords(&rendered_two, "[Clear (Esc)]");
+    app.handle_panes_click(panes_area, clr_x, clr_y);
+    assert_eq!(app.explorer_selected_files_count(), 0);
+
+    // Re-select via keyboard and compare via 'c' shortcut
+    app.focused = "sidebar".to_string();
+    app.sidebar_host.set_selected_index(left_row);
+    app.handle_key_event(KeyCode::Char(' '), KeyModifiers::empty());
+    app.sidebar_host.set_selected_index(right_row);
+    app.handle_key_event(KeyCode::Char(' '), KeyModifiers::empty());
+    app.handle_key_event(KeyCode::Char('c'), KeyModifiers::empty());
+    assert_eq!(app.comparing_files, vec![file_a, file_b]);
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+}

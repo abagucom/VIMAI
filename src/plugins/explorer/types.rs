@@ -26,6 +26,7 @@ pub struct ExplorerPlugin {
     pub roots: Vec<PathBuf>,
     pub expanded: HashSet<PathBuf>,
     pub selected: usize,
+    pub selected_files: Vec<PathBuf>,
     pub items: Vec<TreeItem>,
     pub create_mode: Option<String>, // "file" or "dir"
     pub create_name: String,

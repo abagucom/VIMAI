@@ -58,6 +58,9 @@ impl VimaiApp {
             SidebarCommand::OpenFile { path, line, focus, .. } => {
                 self.open_file_in_editor_with_focus(&path, line, focus);
             }
+            SidebarCommand::CompareFiles(paths) => {
+                self.compare_files_in_editor(&paths);
+            }
             SidebarCommand::OpenWorkspacePicker => {
                 self.sidebar_host.activate_view("explorer");
                 self.focused = "sidebar".to_string();

@@ -175,7 +175,21 @@ impl VimaiApp {
     pub fn pane_tab_name(&self, pane_id: u32) -> String {
         match pane_id {
             PRIMARY_PANE_ID => {
-                if let Some(ref path) = self.active_file {
+                if self.comparing_files.len() >= 2 {
+                    if self.comparing_files.len() == 2 {
+                        let n1 = self.comparing_files[0]
+                            .file_name()
+                            .map(|n| n.to_string_lossy().to_string())
+                            .unwrap_or_else(|| "file1".to_string());
+                        let n2 = self.comparing_files[1]
+                            .file_name()
+                            .map(|n| n.to_string_lossy().to_string())
+                            .unwrap_or_else(|| "file2".to_string());
+                        format!("{} <-> {} [DIFF]", n1, n2)
+                    } else {
+                        format!("COMPARE ({} files) [DIFF]", self.comparing_files.len())
+                    }
+                } else if let Some(ref path) = self.active_file {
                     let base_name = path.file_name()
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| "EDITOR".to_string());
@@ -191,6 +205,174 @@ impl VimaiApp {
             SECONDARY_PANE_ID => "TERMINAL".to_string(),
             _ => format!("PANE {}", pane_id),
         }
+    }
+
+    pub fn is_explorer_toolbar_visible(&self) -> bool {
+        !self.flow_canvas_active && self.sidebar_host.get_active_view_id() == "explorer"
+    }
+
+    pub fn explorer_selected_files_count(&self) -> usize {
+        self.sidebar_host
+            .get_plugin("explorer")
+            .map(|p| p.selected_files().len())
+            .unwrap_or(0)
+    }
+
+    /// Computes word-wrapped Explorer Bar items `(x, y, label, item_idx)` and separator row.
+    pub fn explorer_toolbar_button_layout(
+        &self,
+        max_w: u16,
+        max_h: u16,
+    ) -> (Vec<(u16, u16, String, usize)>, u16) {
+        let max_toolbar_rows = (max_h as usize).saturating_sub(2).max(1);
+        let selected_count = self.explorer_selected_files_count();
+        let items = [
+            "[Select (Space)]".to_string(),
+            "[Compare Diff (c)]".to_string(),
+            "[Clear (Esc)]".to_string(),
+            format!("({} selected)", selected_count),
+        ];
+
+        let prefix_w = unicode_width::UnicodeWidthStr::width("Explorer Bar: ") as u16;
+        let mut cur_y = 0u16;
+        let mut cur_x = 2u16 + prefix_w;
+        let mut out = Vec::with_capacity(items.len());
+
+        for (idx, text) in items.into_iter().enumerate() {
+            let item_w = unicode_width::UnicodeWidthStr::width(text.as_str()) as u16;
+            if (cur_x as usize) + (item_w as usize) + 1 >= (max_w as usize) && cur_x > 2 {
+                if (cur_y as usize) + 1 < max_toolbar_rows {
+                    cur_y += 1;
+                    cur_x = 2;
+                } else {
+                    break;
+                }
+            }
+            out.push((cur_x, cur_y, text, idx));
+            cur_x += item_w + 2;
+        }
+
+        (out, cur_y + 1)
+    }
+
+    /// Renders the top Explorer shortcut bar above the editor pane (matching Flow Bar style).
+    pub fn build_explorer_toolbar_lines(
+        &self,
+        width: u16,
+        height: u16,
+    ) -> (Vec<Line<'static>>, u16) {
+        let (buttons, sep_y) = self.explorer_toolbar_button_layout(width, height);
+        let bar_height = (sep_y + 1).min(height.saturating_sub(1)).max(1);
+        let w = width as usize;
+        let h = bar_height as usize;
+
+        let hc = self.config.accessibility.high_contrast;
+        let sr = self.config.accessibility.screen_reader_mode;
+        let selected_count = self.explorer_selected_files_count();
+
+        let mut row_cells: Vec<Vec<(char, Style)>> = vec![vec![(' ', Style::default()); w]; h];
+        let stamp = |rows: &mut [Vec<(char, Style)>], x: usize, y: usize, text: &str, style: Style| {
+            if y >= rows.len() {
+                return;
+            }
+            let mut cx = x;
+            for ch in text.chars() {
+                let cw = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1);
+                if cx + cw > w || cx >= rows[y].len() {
+                    break;
+                }
+                rows[y][cx] = (ch, style);
+                for off in 1..cw {
+                    if cx + off < rows[y].len() {
+                        rows[y][cx + off] = (' ', style);
+                    }
+                }
+                cx += cw;
+            }
+        };
+
+        stamp(
+            &mut row_cells,
+            2,
+            0,
+            "Explorer Bar: ",
+            Style::default()
+                .fg(if hc { Color::Yellow } else { Color::LightCyan })
+                .add_modifier(Modifier::BOLD),
+        );
+
+        for (bx, by, text, idx) in buttons {
+            let style = match idx {
+                0 => Style::default()
+                    .fg(if hc { Color::White } else { Color::Cyan })
+                    .add_modifier(Modifier::BOLD),
+                1 => Style::default()
+                    .fg(if selected_count >= 2 {
+                        if hc { Color::Yellow } else { Color::Green }
+                    } else if hc {
+                        Color::White
+                    } else {
+                        Color::DarkGray
+                    })
+                    .add_modifier(Modifier::BOLD),
+                2 => Style::default()
+                    .fg(if selected_count > 0 {
+                        if hc { Color::LightRed } else { Color::Red }
+                    } else if hc {
+                        Color::White
+                    } else {
+                        Color::DarkGray
+                    })
+                    .add_modifier(Modifier::BOLD),
+                _ => Style::default()
+                    .fg(if selected_count >= 2 {
+                        if hc { Color::Yellow } else { Color::LightGreen }
+                    } else if selected_count == 1 {
+                        Color::Yellow
+                    } else if hc {
+                        Color::White
+                    } else {
+                        Color::DarkGray
+                    })
+                    .add_modifier(Modifier::BOLD),
+            };
+            stamp(&mut row_cells, bx as usize, by as usize, &text, style);
+        }
+
+        if (sep_y as usize) < h {
+            let sep_style = Style::default().fg(if hc { Color::White } else { Color::DarkGray });
+            let sep_ch = if sr { '-' } else { '─' };
+            for cell in &mut row_cells[sep_y as usize] {
+                *cell = (sep_ch, sep_style);
+            }
+        }
+
+        let lines = row_cells
+            .into_iter()
+            .map(|row| {
+                let mut spans = Vec::new();
+                let mut cur_text = String::new();
+                let mut cur_style = Style::default();
+                for (ch, style) in row {
+                    if style == cur_style {
+                        cur_text.push(ch);
+                    } else {
+                        if !cur_text.is_empty() {
+                            spans.push(Span::styled(cur_text, cur_style));
+                            cur_text = String::new();
+                        }
+                        cur_style = style;
+                        cur_text.push(ch);
+                    }
+                }
+                if !cur_text.is_empty() {
+                    spans.push(Span::styled(cur_text, cur_style));
+                }
+                Line::from(spans)
+            })
+            .collect();
+
+        (lines, bar_height)
     }
 
     pub fn build_tab_bar_line<'a>(&self, pane_id: u32, is_focused: bool) -> Line<'a> {
@@ -477,6 +659,9 @@ impl VimaiApp {
             "  ctrl+s          : save file in editor".to_string(),
             "".to_string(),
             "Explorer only:".to_string(),
+            "  Space / Shift+Up/Down : select/deselect multiple files".to_string(),
+            "  c               : compare selected files (vimdiff)".to_string(),
+            "  Esc             : clear multi-file selection".to_string(),
             "  browse and open external file from explorer".to_string(),
             "  browse and add external dir from explorer".to_string(),
             "  open workspace picker from explorer".to_string(),

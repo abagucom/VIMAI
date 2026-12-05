@@ -36,6 +36,7 @@ impl ExplorerPlugin {
             roots: vec![cwd.to_path_buf()],
             expanded,
             selected: 0,
+            selected_files: Vec::new(),
             items: Vec::new(),
             create_mode: None,
             create_name: String::new(),
@@ -101,8 +102,11 @@ impl SidebarPlugin for ExplorerPlugin {
             } else {
                 let visual_depth = item.depth.saturating_sub(1);
                 let indent = "  ".repeat(visual_depth);
+                let is_multi_selected = !item.is_dir && self.selected_files.contains(&item.path);
                 let icon = if item.is_dir {
                     if self.expanded.contains(&item.path) { "▾ 📁 " } else { "▸ 📁 " }
+                } else if is_multi_selected {
+                    "✓ 📄 "
                 } else {
                     "  📄 "
                 };
@@ -155,10 +159,20 @@ impl SidebarPlugin for ExplorerPlugin {
             } else {
                 let visual_depth = item.depth.saturating_sub(1);
                 let indent = "  ".repeat(visual_depth);
-                let icon = if item.is_dir {
-                    if self.expanded.contains(&item.path) { "▾ 📁 " } else { "▸ 📁 " }
+                let is_multi_selected = !item.is_dir && self.selected_files.contains(&item.path);
+                let (check_span, icon_text) = if item.is_dir {
+                    let dir_icon = if self.expanded.contains(&item.path) { "▾ 📁 " } else { "▸ 📁 " };
+                    (None, dir_icon)
+                } else if is_multi_selected {
+                    (
+                        Some(Span::styled(
+                            "✓ ",
+                            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                        )),
+                        "📄 ",
+                    )
                 } else {
-                    "  📄 "
+                    (None, "  📄 ")
                 };
 
                 let marker_style = if is_selected {
@@ -189,16 +203,19 @@ impl SidebarPlugin for ExplorerPlugin {
                 };
 
                 let mut name_style = file_style;
-                if is_selected {
+                if is_selected || is_multi_selected {
                     name_style = name_style.add_modifier(Modifier::BOLD);
                 }
 
                 let mut spans = vec![
                     Span::styled(marker, marker_style),
                     Span::raw(indent),
-                    Span::raw(icon),
-                    Span::styled(item.name.clone(), name_style),
                 ];
+                if let Some(check) = check_span {
+                    spans.push(check);
+                }
+                spans.push(Span::raw(icon_text));
+                spans.push(Span::styled(item.name.clone(), name_style));
 
                 if let Some(ref st) = item.git_status {
                     spans.push(Span::styled(format!(" [{}]", st), badge_style));
@@ -332,6 +349,7 @@ impl SidebarPlugin for ExplorerPlugin {
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Esc => {
+                    self.clear_selected_files();
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter => {
@@ -347,9 +365,13 @@ impl SidebarPlugin for ExplorerPlugin {
                                 self.expanded.insert(path);
                             }
                             self.rebuild_tree();
+                            return vec![SidebarCommand::Noop];
                         }
                     }
-                    return vec![SidebarCommand::Noop];
+                    return self.toggle_select_file_at(self.selected);
+                }
+                KeyCode::Char('c') => {
+                    return self.compare_selected_files();
                 }
                 KeyCode::Delete => {
                     self.delete_selected();
@@ -382,6 +404,28 @@ impl SidebarPlugin for ExplorerPlugin {
                 }
                 _ => {}
             }
+        } else if modifiers == KeyModifiers::SHIFT {
+            match code {
+                KeyCode::Up => {
+                    self.select_file_at(self.selected);
+                    if self.selected > 0 {
+                        self.selected -= 1;
+                        self.update_last_selected_root();
+                    }
+                    self.select_file_at(self.selected);
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Down => {
+                    self.select_file_at(self.selected);
+                    if self.selected + 1 < self.selectable_count() {
+                        self.selected += 1;
+                        self.update_last_selected_root();
+                    }
+                    self.select_file_at(self.selected);
+                    return vec![SidebarCommand::Noop];
+                }
+                _ => {}
+            }
         }
 
         Vec::new()
@@ -401,6 +445,22 @@ impl SidebarPlugin for ExplorerPlugin {
 
     fn get_selected_path(&self) -> Option<PathBuf> {
         self.get_selected_item().map(|(p, _)| p)
+    }
+
+    fn selected_files(&self) -> &[PathBuf] {
+        &self.selected_files
+    }
+
+    fn toggle_selection_at(&mut self, row: usize) -> Vec<SidebarCommand> {
+        let index = if self.create_mode.is_some() {
+            if row == 0 {
+                return Vec::new();
+            }
+            row - 1
+        } else {
+            row
+        };
+        self.toggle_select_file_at(index)
     }
 
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
@@ -433,6 +493,12 @@ impl SidebarPlugin for ExplorerPlugin {
                 self.last_selected_root = None;
             }
         }
+        self.selected_files.retain(|p| {
+            self.roots.iter().any(|r| p.starts_with(r))
+                && (p.exists()
+                    || self.deleted_history.iter().any(|d| d.original_path == *p)
+                    || self.git_status_cache.get(p).is_some_and(|s| s == "D"))
+        });
         self.rebuild_tree();
         if self.selected >= self.selectable_count() && self.selectable_count() > 0 {
             self.selected = self.selectable_count() - 1;

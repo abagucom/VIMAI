@@ -235,6 +235,7 @@ impl VimaiApp {
                 }
                 if active_id == PRIMARY_PANE_ID {
                     self.active_file = None;
+                    self.comparing_files.clear();
                     self.file_watcher.unwatch();
                     self.pending_editor_reload = false;
                     self.editing_file_override = None;
@@ -374,6 +375,53 @@ impl VimaiApp {
                                 self.add_new_tab_to_group(target_id);
                                 return;
                             }
+                        }
+                    }
+                }
+                if id == PRIMARY_PANE_ID && self.is_explorer_toolbar_visible() {
+                    let border_kind = if self.config.accessibility.screen_reader_mode {
+                        ratatui::widgets::Borders::TOP
+                    } else {
+                        ratatui::widgets::Borders::ALL
+                    };
+                    let inner = ratatui::widgets::Block::default().borders(border_kind).inner(rect);
+                    if inner.height >= 4
+                        && inner.width >= 10
+                        && col >= inner.x
+                        && col < inner.x + inner.width
+                        && row >= inner.y
+                        && row < inner.y + inner.height
+                    {
+                        let rel_x = col - inner.x;
+                        let rel_y = row - inner.y;
+                        let (buttons, sep_y) = self.explorer_toolbar_button_layout(inner.width, inner.height);
+                        if rel_y <= sep_y {
+                            for (bx, by, text, idx) in buttons {
+                                if idx > 2 {
+                                    continue;
+                                }
+                                let btn_w = unicode_width::UnicodeWidthStr::width(text.as_str()) as u16;
+                                if rel_y == by && rel_x >= bx && rel_x < bx + btn_w {
+                                    let action_id = match idx {
+                                        0 => "toggle-select",
+                                        1 => "compare-selected",
+                                        2 => "clear-selection",
+                                        _ => "",
+                                    };
+                                    if !action_id.is_empty() {
+                                        let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
+                                            plugin.execute_file_action(action_id)
+                                        } else {
+                                            Vec::new()
+                                        };
+                                        for cmd in cmds {
+                                            self.apply_sidebar_command(cmd);
+                                        }
+                                    }
+                                    return;
+                                }
+                            }
+                            return;
                         }
                     }
                 }

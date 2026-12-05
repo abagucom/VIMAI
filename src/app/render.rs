@@ -23,6 +23,7 @@ impl VimaiApp {
             if let Some(session) = self.panes.get_mut(&crate::app::PRIMARY_PANE_ID) {
                 if !session.is_alive() {
                     self.active_file = None;
+                    self.comparing_files.clear();
                     self.file_watcher.unwatch();
                     self.pending_editor_reload = false;
                     self.editing_file_override = Some(false);
@@ -311,6 +312,47 @@ impl VimaiApp {
                 let canvas_lines = crate::flow_canvas::render_canvas_with_a11y(canvas, inner, &a11y_cfg);
                 let p = Paragraph::new(canvas_lines).block(pane_block);
                 f.render_widget(p, area);
+                continue;
+            }
+            if pane_id == crate::app::types::PRIMARY_PANE_ID
+                && self.is_explorer_toolbar_visible()
+                && inner.height >= 4
+                && inner.width >= 10
+            {
+                let (bar_lines, bar_height) =
+                    self.build_explorer_toolbar_lines(inner.width, inner.height);
+                let toolbar_rect = ratatui::layout::Rect::new(
+                    inner.x,
+                    inner.y,
+                    inner.width,
+                    bar_height,
+                );
+                let editor_rect = ratatui::layout::Rect::new(
+                    inner.x,
+                    inner.y + bar_height,
+                    inner.width,
+                    inner.height.saturating_sub(bar_height),
+                );
+                f.render_widget(pane_block, area);
+                f.render_widget(Paragraph::new(bar_lines), toolbar_rect);
+
+                if let Some(session) = self.panes.get_mut(&pane_id) {
+                    let _ = session.resize(editor_rect.height, editor_rect.width);
+                    let lines = render_screen_lines(session.terminal.screen());
+                    f.render_widget(Paragraph::new(lines), editor_rect);
+
+                    if is_focused && !popups_active && !session.terminal.screen().hide_cursor() {
+                        let (row, col) = session.terminal.screen().cursor_position();
+                        focused_cursor = cursor_position_in_area(
+                            editor_rect,
+                            col as usize,
+                            row as usize,
+                            0,
+                        );
+                    }
+                } else {
+                    f.render_widget(Paragraph::new("Initializing terminal..."), editor_rect);
+                }
                 continue;
             }
             if let Some(session) = self.panes.get_mut(&pane_id) {

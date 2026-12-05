@@ -235,7 +235,16 @@ fn run_app(
                                     let row_idx = (mouse.row.saturating_sub(nav_area.y + 1) as usize) + app.sidebar_scroll_offset;
                                     let col_idx = mouse.column.saturating_sub(nav_area.x) as usize;
                                     if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
-                                        let cmds = plugin.handle_click_at(row_idx, col_idx, &app.config);
+                                        let cmds = if plugin.id() == "explorer"
+                                            && mouse.modifiers.intersects(
+                                                crossterm::event::KeyModifiers::CONTROL
+                                                    | crossterm::event::KeyModifiers::SHIFT,
+                                            )
+                                        {
+                                            plugin.toggle_selection_at(row_idx)
+                                        } else {
+                                            plugin.handle_click_at(row_idx, col_idx, &app.config)
+                                        };
                                         for cmd in cmds {
                                             app.apply_sidebar_command(cmd);
                                         }

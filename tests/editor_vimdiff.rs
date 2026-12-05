@@ -117,3 +117,54 @@ fn untracked_new_file_uses_vim() {
         assert!(!launch.contains("vimdiff"), "Untracked file should use vim, not vimdiff: {}", launch);
     }
 }
+
+#[test]
+fn compare_multiple_files_launches_vimdiff_and_updates_tab_title() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let f1 = root.join("one.rs");
+    let f2 = root.join("two.rs");
+    let f3 = root.join("three.rs");
+    fs::write(&f1, "fn one() {}\n").unwrap();
+    fs::write(&f2, "fn two() {}\n").unwrap();
+    fs::write(&f3, "fn three() {}\n").unwrap();
+
+    let mut app = VimaiApp::new(root).unwrap();
+
+    // Kill primary session so compare_files_in_editor spawns vimdiff directly
+    if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
+        let _ = session.kill();
+    }
+
+    app.compare_files_in_editor(&[f1.clone(), f2.clone()]);
+    assert_eq!(app.comparing_files, vec![f1.clone(), f2.clone()]);
+    assert_eq!(app.pane_tab_name(PRIMARY_PANE_ID), "one.rs <-> two.rs [DIFF]");
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
+    if let Some(session) = app.panes.get(&PRIMARY_PANE_ID) {
+        let launch = &session.launch_command;
+        assert!(
+            launch.contains("vimdiff") || launch.contains(" -d "),
+            "Multi-file compare must launch vimdiff: {}",
+            launch
+        );
+        assert!(launch.contains("one.rs"), "Command must include first file: {}", launch);
+        assert!(launch.contains("two.rs"), "Command must include second file: {}", launch);
+    }
+
+    // Comparing 3 files shows count badge in tab title
+    if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
+        let _ = session.kill();
+    }
+    app.compare_files_in_editor(&[f1.clone(), f2.clone(), f3.clone()]);
+    assert_eq!(app.pane_tab_name(PRIMARY_PANE_ID), "COMPARE (3 files) [DIFF]");
+
+    // try_reload_active_file keeps multi-file comparison intact
+    assert!(app.try_reload_active_file());
+    assert_eq!(app.comparing_files.len(), 3);
+
+    // Opening a single file clears multi-file comparison state
+    app.open_file_in_editor_with_focus(&f1, None, true);
+    assert!(app.comparing_files.is_empty());
+    assert_eq!(app.pane_tab_name(PRIMARY_PANE_ID), "one.rs");
+}

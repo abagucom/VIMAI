@@ -23,6 +23,7 @@ pub enum SidebarCommand {
         focus: bool,
         add_to_open_editors: bool,
     },
+    CompareFiles(Vec<PathBuf>),
     OpenWorkspacePicker,
     OpenExternalFilePicker,
     OpenExternalFolderPicker,
@@ -104,6 +105,12 @@ pub trait SidebarPlugin: Send {
     fn on_roots_changed(&mut self, _roots: &[PathBuf]) {}
     fn get_selected_path(&self) -> Option<PathBuf> {
         None
+    }
+    fn selected_files(&self) -> &[PathBuf] {
+        &[]
+    }
+    fn toggle_selection_at(&mut self, _row: usize) -> Vec<SidebarCommand> {
+        Vec::new()
     }
     fn execute_file_action(&mut self, _action_id: &str) -> Vec<SidebarCommand> {
         Vec::new()
