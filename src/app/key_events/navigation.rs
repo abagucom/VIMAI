@@ -82,6 +82,7 @@ impl VimaiApp {
                         self.close_flow_canvas();
                     }
                     crate::flow_canvas::CanvasAction::StatusMessage(msg) => {
+                        self.autosave_flow_if_linked(&msg);
                         let lower = msg.to_lowercase();
                         if lower.contains("cannot") || lower.contains("invalid") || lower.contains("at least 1") {
                             self.announce_error(&msg);

@@ -325,9 +325,14 @@ fn test_ui_cursor_double_click_card_wire_drag_and_non_shortcut_elements() {
     // Mouse drag to audit card's input port
     canvas.handle_mouse_drag(in_port_x, in_port_y, area);
 
-    // Mouse up to drop and connect
+    // Mouse up to drop and connect -> opens New/Continue Session prompt
     let wire_up = canvas.handle_mouse_up(in_port_x, in_port_y, area);
-    assert!(matches!(wire_up, CanvasAction::StatusMessage(msg) if msg.contains("Linked")));
+    assert!(matches!(wire_up, CanvasAction::StatusMessage(ref msg) if msg.contains("New Session") && msg.contains("Continue Session")));
+    assert!(canvas.is_selecting_link_session());
+    assert_eq!(canvas.edges.len(), edges_before);
+    let wire_confirm = canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(matches!(wire_confirm, CanvasAction::StatusMessage(ref msg) if msg.contains("Linked")));
+    assert!(!canvas.is_linking());
     assert_eq!(canvas.edges.len(), edges_before + 1);
     assert!(canvas.edges.iter().any(|e| e.from_id == "spec" && e.to_id == "mock_audit"));
 

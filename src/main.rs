@@ -274,6 +274,7 @@ fn run_app(
                                                     app.close_flow_canvas();
                                                 }
                                                 CanvasAction::StatusMessage(msg) => {
+                                                    app.autosave_flow_if_linked(&msg);
                                                     app.status_message = Some(msg);
                                                 }
                                                 CanvasAction::NewFlow => {
@@ -358,6 +359,7 @@ fn run_app(
                                         .inner(*p1_rect);
                                     let action = app.active_flow_canvas_mut().handle_mouse_up(mouse.column, mouse.row, inner);
                                     if let CanvasAction::StatusMessage(msg) = action {
+                                        app.autosave_flow_if_linked(&msg);
                                         app.status_message = Some(msg);
                                     }
                                 }

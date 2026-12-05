@@ -4,7 +4,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::card::{CardStatus, ExecutionKind, FlowCard};
-use super::edge::FlowEdge;
+use super::edge::{FlowEdge, LinkSessionMode};
 use super::engine::{
     link_popup_geometry, link_popup_scroll_offset, scrollbar_thumb, AgentFlowCanvas,
     CanvasScrollMetrics, DragState,
@@ -687,6 +687,8 @@ fn render_edge_wire(
     let path = FlowEdge::compute_wire_path(x1, y1, x2, y2);
     let wire_color = if edge.active {
         Color::Yellow
+    } else if edge.session_mode == LinkSessionMode::New {
+        if theme.hc { Color::LightMagenta } else { Color::Magenta }
     } else if edge.kind == ExecutionKind::Parallel {
         if theme.hc { Color::LightCyan } else { Color::Cyan }
     } else if theme.hc {
@@ -697,7 +699,13 @@ fn render_edge_wire(
     let wire_style = Style::default().fg(wire_color);
 
     for (px, py, ch) in &path {
-        let draw_ch = if theme.sr { ascii_edge_char(*ch) } else { *ch };
+        let draw_ch = if theme.sr {
+            ascii_edge_char(*ch)
+        } else if edge.session_mode == LinkSessionMode::New && *ch == '─' {
+            '┄'
+        } else {
+            *ch
+        };
         vp.plot(grid, *px as i32, *py as i32, draw_ch, wire_style);
     }
 
@@ -1073,16 +1081,20 @@ fn render_bottom_panel(
             max_w - 2,
         );
     } else if canvas.is_linking() {
-        let valid_nums: Vec<String> = canvas
-            .link_candidates
-            .iter()
-            .map(|c| c.number.to_string())
-            .collect();
-        let link_msg = format!(
-            "Linking Card: enter # [{}] (valid: {}) • <Enter>: Link • <↑/↓>: Select • <Esc>: Cancel",
-            canvas.link_input,
-            valid_nums.join(", "),
-        );
+        let link_msg = if canvas.is_selecting_link_session() {
+            "Linking Session: [1/c] Continue Session • [2/n] New Session • <Enter>: Link • <↑/↓>: Select • <Esc>: Cancel".to_string()
+        } else {
+            let valid_nums: Vec<String> = canvas
+                .link_candidates
+                .iter()
+                .map(|c| c.number.to_string())
+                .collect();
+            format!(
+                "Linking Card: enter # [{}] (valid: {}) • <Enter>: Link • <↑/↓>: Select • <Esc>: Cancel",
+                canvas.link_input,
+                valid_nums.join(", "),
+            )
+        };
         stamp_string(
             grid,
             2,
@@ -1175,9 +1187,14 @@ fn render_bottom_panel(
         } else {
             String::new()
         };
+        let session_info = if let Some(session_label) = canvas.incoming_link_session_summary(&card.id) {
+            format!(" • 🔗 {}", session_label)
+        } else {
+            String::new()
+        };
         let badge_sep = if !status_text.is_empty() { " • " } else { "" };
         let card_info = format!(
-            "{}Card: [{}] {}{} • {} • {}{}{}: {}{}{}{}",
+            "{}Card: [{}] {}{} • {} • {}{}{}: {}{}{}{}{}",
             role_prefix,
             card.id,
             card.title,
@@ -1190,6 +1207,7 @@ fn render_bottom_panel(
             files_info,
             cron_info,
             container_info,
+            session_info,
         );
         stamp_string(
             grid,
@@ -1223,6 +1241,23 @@ fn render_bottom_panel(
     }
 }
 
+fn popup_row_style(is_sel: bool, theme: CanvasRenderTheme, bg: Style) -> Style {
+    if !is_sel {
+        return bg;
+    }
+    if theme.hc {
+        Style::default()
+            .bg(Color::Yellow)
+            .fg(Color::Black)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default()
+            .bg(Color::DarkGray)
+            .fg(Color::Green)
+            .add_modifier(Modifier::BOLD)
+    }
+}
+
 fn render_link_popup(
     canvas: &AgentFlowCanvas,
     grid: &mut [Vec<GridCell>],
@@ -1233,8 +1268,14 @@ fn render_link_popup(
     let Some(ref from_id) = canvas.linking_from_card_id else {
         return;
     };
+    let selecting_session = canvas.is_selecting_link_session();
+    let item_count = if selecting_session {
+        2
+    } else {
+        canvas.link_candidates.len()
+    };
     let (px, py, pw, ph, list_start_y) =
-        link_popup_geometry(max_w, max_h, canvas.link_candidates.len());
+        link_popup_geometry(max_w, max_h, item_count);
     if pw < 10 || ph < 7 || py + ph > max_h || px + pw > max_w {
         return;
     }
@@ -1269,10 +1310,11 @@ fn render_link_popup(
         grid[gy][px + pw - 1] = GridCell { ch: vch, style: border_style };
     }
 
-    let link_title = if theme.roles {
-        " [DIALOG] Link Card Target "
-    } else {
-        " Link Card Target "
+    let link_title = match (selecting_session, theme.roles) {
+        (true, true) => " [DIALOG] Link Session ",
+        (true, false) => " Link Session ",
+        (false, true) => " [DIALOG] Link Card Target ",
+        (false, false) => " Link Card Target ",
     };
     stamp_string(grid, px + 2, py, link_title, border_style, px + pw - 2);
 
@@ -1280,6 +1322,77 @@ fn render_link_popup(
         .get_card(from_id)
         .map(|c| c.title.as_str())
         .unwrap_or(from_id.as_str());
+
+    if selecting_session {
+        let to_id = canvas.linking_target_card_id.as_deref().unwrap_or("");
+        let to_title = canvas
+            .get_card(to_id)
+            .map(|c| c.title.as_str())
+            .unwrap_or(to_id);
+        let hdr = format!("From [{}] ──► [{}]", from_title, to_title);
+        stamp_string(
+            grid,
+            px + 2,
+            py + 1,
+            &hdr,
+            Style::default().bg(Color::Black).fg(Color::White).add_modifier(Modifier::BOLD),
+            px + pw - 1,
+        );
+
+        let selected_label = if canvas.link_session_index == 0 {
+            "Continue Session"
+        } else {
+            "New Session"
+        };
+        let input_line = format!("> [{}]", selected_label);
+        stamp_string(
+            grid,
+            px + 2,
+            py + 2,
+            &input_line,
+            Style::default().bg(Color::Black).fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            px + pw - 1,
+        );
+
+        stamp_string(
+            grid,
+            px + 2,
+            py + 3,
+            "Continue Session or New Session? (1/c or 2/n):",
+            Style::default().bg(Color::Black).fg(if theme.hc { Color::Yellow } else { Color::Cyan }),
+            px + pw - 1,
+        );
+
+        let session_options = [
+            "[1] Continue Session (share context)",
+            "[2] New Session (fresh context)",
+        ];
+        for (idx, opt_label) in session_options.iter().enumerate() {
+            let gy = list_start_y + idx;
+            if gy >= py + ph - 2 {
+                break;
+            }
+            let is_sel = idx == canvas.link_session_index;
+            let row_style = popup_row_style(is_sel, theme, bg);
+            for gx in (px + 1)..(px + pw - 1) {
+                grid[gy][gx] = GridCell { ch: ' ', style: row_style };
+            }
+            let marker = if is_sel { "▶ " } else { "  " };
+            let line = format!("{}{}", marker, opt_label);
+            stamp_string(grid, px + 2, gy, &line, row_style, px + pw - 1);
+        }
+
+        stamp_string(
+            grid,
+            px + 2,
+            py + ph - 2,
+            "[Enter: Link | ↑/↓/1/2: Select | Esc: Cancel]",
+            Style::default().bg(Color::Black).fg(if theme.hc { Color::White } else { Color::DarkGray }),
+            px + pw - 1,
+        );
+        return;
+    }
+
     let prompt_hdr = format!("From [{}] • Enter card #:", from_title);
     stamp_string(
         grid,
@@ -1316,21 +1429,7 @@ fn render_link_popup(
         if let Some(cand) = canvas.link_candidates.get(idx) {
             let gy = list_start_y + row_offset;
             let is_sel = idx == canvas.link_selected_index;
-            let row_style = if is_sel {
-                if theme.hc {
-                    Style::default()
-                        .bg(Color::Yellow)
-                        .fg(Color::Black)
-                        .add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default()
-                        .bg(Color::DarkGray)
-                        .fg(Color::Green)
-                        .add_modifier(Modifier::BOLD)
-                }
-            } else {
-                bg
-            };
+            let row_style = popup_row_style(is_sel, theme, bg);
             for gx in (px + 1)..(px + pw - 1) {
                 grid[gy][gx] = GridCell { ch: ' ', style: row_style };
             }

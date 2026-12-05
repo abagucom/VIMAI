@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ratatui::text::Line;
 
 use crate::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind, FlowCard};
-use crate::flow_canvas::edge::FlowEdge;
+use crate::flow_canvas::edge::{FlowEdge, LinkSessionMode};
 use crate::flow_canvas::engine::{AgentFlowCanvas, CanvasAction};
 use crate::flow_canvas::loop_container::{
     collect_all_cards_flat, normalize_legacy_default_titles, sanitize_edges_recursive,
@@ -55,15 +55,23 @@ fn collect_parent_session_in(
     card_sessions: &HashMap<String, Vec<ChatMessage>>,
     base_session: &[ChatMessage],
 ) -> Vec<ChatMessage> {
-    let mut session = base_session.to_vec();
+    let incoming: Vec<&FlowEdge> = edges.iter().filter(|e| e.to_id == card_id).collect();
+    let has_continue_parent = incoming
+        .iter()
+        .any(|e| e.session_mode == LinkSessionMode::Continue);
+    let mut session = if incoming.is_empty() || has_continue_parent {
+        base_session.to_vec()
+    } else {
+        Vec::new()
+    };
     for parent_id in topo_order {
         if parent_id == card_id {
             continue;
         }
-        let is_parent = edges
+        let continues_from_parent = incoming
             .iter()
-            .any(|e| e.from_id == *parent_id && e.to_id == card_id);
-        if !is_parent {
+            .any(|e| e.from_id == *parent_id && e.session_mode == LinkSessionMode::Continue);
+        if !continues_from_parent {
             continue;
         }
         if let Some(parent_hist) = card_sessions.get(parent_id) {
@@ -773,6 +781,25 @@ impl AddFlowWorkflow {
         let res = self.canvas.set_selected_card_kind(kind);
         if let Some(k) = res {
             self.status = format!("Selected card set to {}", k.status_display());
+        }
+        self.autosave();
+        res
+    }
+
+    pub fn connect_with_session(
+        &mut self,
+        from_id: &str,
+        to_id: &str,
+        session_mode: LinkSessionMode,
+    ) -> Option<String> {
+        let res = self.canvas.connect_with_session(from_id, to_id, session_mode);
+        if res.is_some() {
+            self.status = format!("Linked [{}] ──► [{}] ({})", from_id, to_id, session_mode.label());
+        } else {
+            self.status = format!(
+                "Cannot link [{}] ──► [{}]: cycles are not allowed (DAG only)",
+                from_id, to_id
+            );
         }
         self.autosave();
         res

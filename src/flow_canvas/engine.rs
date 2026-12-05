@@ -3,7 +3,7 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::layout::Rect;
 
 use super::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind, FlowCard};
-use super::edge::FlowEdge;
+use super::edge::{FlowEdge, LinkSessionMode};
 use super::loop_container::{
     auto_update_execution_kinds_in, card_exists_recursive, clamp_inner_card_to_loop,
     collect_all_cards_flat, collect_visible_cards_flat, find_card, find_card_mut,
@@ -164,8 +164,10 @@ pub struct AgentFlowCanvas {
     pub editing_card_id: Option<String>,
     pub edit_input: String,
     pub linking_from_card_id: Option<String>,
+    pub linking_target_card_id: Option<String>,
     pub link_input: String,
     pub link_selected_index: usize,
+    pub link_session_index: usize,
     pub link_candidates: Vec<LinkCandidate>,
     pub last_clicked_card_id: Option<String>,
     pub last_click_time: Option<std::time::Instant>,
@@ -205,8 +207,10 @@ impl AgentFlowCanvas {
             editing_card_id: None,
             edit_input: String::new(),
             linking_from_card_id: None,
+            linking_target_card_id: None,
             link_input: String::new(),
             link_selected_index: 0,
+            link_session_index: 0,
             link_candidates: Vec::new(),
             last_clicked_card_id: None,
             last_click_time: None,
@@ -343,8 +347,10 @@ impl AgentFlowCanvas {
             editing_card_id: None,
             edit_input: String::new(),
             linking_from_card_id: None,
+            linking_target_card_id: None,
             link_input: String::new(),
             link_selected_index: 0,
+            link_session_index: 0,
             link_candidates: Vec::new(),
             last_clicked_card_id: None,
             last_click_time: None,
@@ -1344,15 +1350,78 @@ impl AgentFlowCanvas {
             .collect()
     }
 
+    pub fn incoming_link_session_summary(&self, card_id: &str) -> Option<&'static str> {
+        let (_, edges) = self.scope_cards_and_edges(card_id)?;
+        let mut has_new = false;
+        let mut has_continue = false;
+        for edge in edges {
+            if edge.to_id == card_id {
+                match edge.session_mode {
+                    LinkSessionMode::New => has_new = true,
+                    LinkSessionMode::Continue => has_continue = true,
+                }
+            }
+        }
+        match (has_new, has_continue) {
+            (true, false) => Some("New Session"),
+            (false, true) => Some("Continue Session"),
+            (true, true) => Some("New + Continue Session"),
+            (false, false) => None,
+        }
+    }
+
     pub fn is_linking(&self) -> bool {
         self.linking_from_card_id.is_some()
     }
 
+    pub fn is_selecting_link_session(&self) -> bool {
+        self.linking_from_card_id.is_some() && self.linking_target_card_id.is_some()
+    }
+
     pub fn cancel_linking(&mut self) {
         self.linking_from_card_id = None;
+        self.linking_target_card_id = None;
         self.link_input.clear();
         self.link_selected_index = 0;
+        self.link_session_index = 0;
         self.link_candidates.clear();
+    }
+
+    fn open_link_session_prompt(
+        &mut self,
+        from_id: &str,
+        target_id: &str,
+        target_title: &str,
+    ) -> CanvasAction {
+        self.cancel_rename();
+        self.cancel_rename_flow();
+        self.cancel_edit();
+        self.linking_from_card_id = Some(from_id.to_string());
+        self.linking_target_card_id = Some(target_id.to_string());
+        self.link_input.clear();
+        self.link_selected_index = 0;
+        self.link_session_index = 0;
+        let from_title = self
+            .get_card(from_id)
+            .map(|c| c.title.clone())
+            .unwrap_or_else(|| from_id.to_string());
+        CanvasAction::StatusMessage(format!(
+            "Link [{}] ──► [{}]: Continue Session or New Session (Esc to cancel)",
+            from_title, target_title
+        ))
+    }
+
+    fn prompt_link_session_or_error(
+        &mut self,
+        from_id: &str,
+        to_id: &str,
+        target_label: &str,
+    ) -> CanvasAction {
+        if self.would_create_cycle(from_id, to_id) {
+            return self.link_rejected_action(from_id, to_id, target_label);
+        }
+        self.link_candidates.clear();
+        self.open_link_session_prompt(from_id, to_id, target_label)
     }
 
     pub fn start_linking_or_auto_link(&mut self) -> CanvasAction {
@@ -1398,19 +1467,20 @@ impl AgentFlowCanvas {
         }
 
         if candidates.len() == 1 {
-            let target = &candidates[0];
-            let target_id = target.card_id.clone();
-            let target_title = target.title.clone();
-            self.cancel_linking();
-            return self.try_link_action(&from_id, &target_id, &target_title);
+            let target_id = candidates[0].card_id.clone();
+            let target_title = candidates[0].title.clone();
+            self.link_candidates = candidates;
+            return self.open_link_session_prompt(&from_id, &target_id, &target_title);
         }
 
         self.cancel_rename();
         self.cancel_rename_flow();
         self.cancel_edit();
         self.linking_from_card_id = Some(from_id);
+        self.linking_target_card_id = None;
         self.link_input.clear();
         self.link_selected_index = 0;
+        self.link_session_index = 0;
         self.link_candidates = candidates;
         CanvasAction::StatusMessage(format!(
             "Select target card number to link [{}] (Esc to cancel)",
@@ -1495,13 +1565,63 @@ impl AgentFlowCanvas {
             return CanvasAction::None;
         };
 
+        self.link_candidates.clear();
+        self.open_link_session_prompt(&from_id, &chosen.card_id, &chosen.title)
+    }
+
+    pub fn confirm_link_session(&mut self) -> CanvasAction {
+        let Some(from_id) = self.linking_from_card_id.clone() else {
+            return CanvasAction::None;
+        };
+        let Some(to_id) = self.linking_target_card_id.clone() else {
+            return CanvasAction::None;
+        };
+        let target_label = self
+            .get_card(&to_id)
+            .map(|c| c.title.clone())
+            .unwrap_or_else(|| to_id.clone());
+        let session_mode = if self.link_session_index == 0 {
+            LinkSessionMode::Continue
+        } else {
+            LinkSessionMode::New
+        };
         self.cancel_linking();
-        self.try_link_action(&from_id, &chosen.card_id, &chosen.title)
+        self.try_link_action_with_session(&from_id, &to_id, &target_label, session_mode)
     }
 
     pub fn handle_link_popup_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> CanvasAction {
         if !self.is_linking() {
             return CanvasAction::None;
+        }
+        if self.is_selecting_link_session() {
+            return match code {
+                KeyCode::Esc => {
+                    self.cancel_linking();
+                    CanvasAction::StatusMessage("Link cancelled".to_string())
+                }
+                KeyCode::Enter => self.confirm_link_session(),
+                KeyCode::Up | KeyCode::Left => {
+                    self.link_session_index = 0;
+                    CanvasAction::None
+                }
+                KeyCode::Down | KeyCode::Right => {
+                    self.link_session_index = 1;
+                    CanvasAction::None
+                }
+                KeyCode::Char('1') | KeyCode::Char('c') | KeyCode::Char('C')
+                    if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT =>
+                {
+                    self.link_session_index = 0;
+                    CanvasAction::None
+                }
+                KeyCode::Char('2') | KeyCode::Char('n') | KeyCode::Char('N')
+                    if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT =>
+                {
+                    self.link_session_index = 1;
+                    CanvasAction::None
+                }
+                _ => CanvasAction::None,
+            };
         }
         match code {
             KeyCode::Esc => {
@@ -1535,26 +1655,74 @@ impl AgentFlowCanvas {
         }
     }
 
-    fn try_link_action(&mut self, from_id: &str, to_id: &str, target_label: &str) -> CanvasAction {
-        if self.connect(from_id, to_id).is_some() {
-            CanvasAction::StatusMessage(format!("Linked [{}] ──► [{}]", from_id, target_label))
+    fn link_rejected_action(&self, from_id: &str, to_id: &str, target_label: &str) -> CanvasAction {
+        let same_scope = self
+            .scope_cards_and_edges(from_id)
+            .map(|(cards, _)| cards.iter().any(|c| c.id == to_id))
+            .unwrap_or(false);
+        if !same_scope && from_id != to_id {
+            CanvasAction::StatusMessage(format!(
+                "Cannot link [{}] ──► [{}]: cannot link across Loop boundary",
+                from_id, target_label
+            ))
         } else {
-            let same_scope = self
-                .scope_cards_and_edges(from_id)
-                .map(|(cards, _)| cards.iter().any(|c| c.id == to_id))
-                .unwrap_or(false);
-            if !same_scope && from_id != to_id {
-                CanvasAction::StatusMessage(format!(
-                    "Cannot link [{}] ──► [{}]: cannot link across Loop boundary",
-                    from_id, target_label
-                ))
+            CanvasAction::StatusMessage(format!(
+                "Cannot link [{}] ──► [{}]: cycles are not allowed (DAG only)",
+                from_id, target_label
+            ))
+        }
+    }
+
+    fn try_link_action_with_session(
+        &mut self,
+        from_id: &str,
+        to_id: &str,
+        target_label: &str,
+        session_mode: LinkSessionMode,
+    ) -> CanvasAction {
+        if self
+            .connect_with_session(from_id, to_id, session_mode)
+            .is_some()
+        {
+            CanvasAction::StatusMessage(format!(
+                "Linked [{}] ──► [{}] ({})",
+                from_id,
+                target_label,
+                session_mode.label()
+            ))
+        } else {
+            self.link_rejected_action(from_id, to_id, target_label)
+        }
+    }
+
+    pub fn connect_with_session(
+        &mut self,
+        from_id: &str,
+        to_id: &str,
+        session_mode: LinkSessionMode,
+    ) -> Option<String> {
+        if self.would_create_cycle(from_id, to_id) {
+            return None;
+        }
+        let eid = format!("e_{}_{}", from_id, to_id);
+        {
+            let (_, edges) = self.scope_cards_and_edges_mut(from_id)?;
+            if let Some(existing) = edges
+                .iter_mut()
+                .find(|e| e.from_id == from_id && e.to_id == to_id)
+            {
+                existing.session_mode = session_mode;
             } else {
-                CanvasAction::StatusMessage(format!(
-                    "Cannot link [{}] ──► [{}]: cycles are not allowed (DAG only)",
-                    from_id, target_label
-                ))
+                edges.push(FlowEdge::new_with_session(
+                    eid.clone(),
+                    from_id,
+                    to_id,
+                    session_mode,
+                ));
             }
         }
+        self.finalize_graph_change();
+        Some(eid)
     }
 
     pub fn connect(&mut self, from_id: &str, to_id: &str) -> Option<String> {
@@ -2074,11 +2242,26 @@ impl AgentFlowCanvas {
         let max_h = area.height as usize;
 
         if self.is_linking() {
+            let item_count = if self.is_selecting_link_session() {
+                2
+            } else {
+                self.link_candidates.len()
+            };
             let (px, py, pw, ph, list_start_y) =
-                link_popup_geometry(max_w, max_h, self.link_candidates.len());
+                link_popup_geometry(max_w, max_h, item_count);
             let ux = rel_x as usize;
             let uy = rel_y as usize;
             if ux >= px && ux < px + pw && uy >= py && uy < py + ph {
+                if self.is_selecting_link_session() {
+                    if uy >= list_start_y && uy < py + ph - 2 {
+                        let clicked_idx = uy - list_start_y;
+                        if clicked_idx < 2 {
+                            self.link_session_index = clicked_idx;
+                            return self.confirm_link_session();
+                        }
+                    }
+                    return CanvasAction::None;
+                }
                 let max_visible = ph.saturating_sub(6);
                 let scroll = link_popup_scroll_offset(self.link_selected_index, max_visible);
                 if uy >= list_start_y && uy < py + ph - 2 {
@@ -2421,7 +2604,7 @@ impl AgentFlowCanvas {
                 if let Some((target_id, target_title)) =
                     find_drop_target_card(&self.cards, &from_id, wx, wy)
                 {
-                    return self.try_link_action(&from_id, &target_id, &target_title);
+                    return self.prompt_link_session_or_error(&from_id, &target_id, &target_title);
                 }
             }
             DragState::Card { .. } | DragState::VScrollbar | DragState::HScrollbar => {

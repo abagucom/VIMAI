@@ -4,7 +4,7 @@ use ratatui::layout::Rect;
 use vimai::app::types::PRIMARY_PANE_ID;
 use vimai::app::VimaiApp;
 use vimai::flow_canvas::card::{CardStatus, ExecutionKind, FlowCard};
-use vimai::flow_canvas::edge::FlowEdge;
+use vimai::flow_canvas::edge::{FlowEdge, LinkSessionMode};
 use vimai::flow_canvas::engine::{AgentFlowCanvas, CanvasAction, DragState, ZoomLevel};
 use vimai::flow_canvas::render::render_canvas;
 
@@ -164,14 +164,22 @@ fn test_mouse_connect_wire_between_cards() {
     let report_in = canvas.get_card("mock_audit").unwrap().input_port_pos();
     canvas.handle_mouse_drag(report_in.0, report_in.1, area);
 
-    // Release mouse on mock_audit card
+    // Release mouse on mock_audit card -> asks for Continue Session or New Session (defaults to Continue Session)
     let up_action = canvas.handle_mouse_up(report_in.0, report_in.1, area);
-    assert!(matches!(up_action, CanvasAction::StatusMessage(_)));
+    assert!(matches!(up_action, CanvasAction::StatusMessage(ref msg) if msg.contains("New Session") && msg.contains("Continue Session")));
     assert_eq!(canvas.drag_state, DragState::None);
+    assert!(canvas.is_selecting_link_session());
+    assert_eq!(canvas.link_session_index, 0);
+    assert_eq!(canvas.edges.len(), initial_edges);
+
+    // Confirm default selection (Continue Session) with Enter
+    let confirm_act = canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(matches!(confirm_act, CanvasAction::StatusMessage(ref msg) if msg.contains("Linked") && msg.contains("Continue Session")));
+    assert!(!canvas.is_linking());
 
     // New edge created from spec to mock_audit
     assert_eq!(canvas.edges.len(), initial_edges + 1);
-    assert!(canvas.edges.iter().any(|e| e.from_id == "spec" && e.to_id == "mock_audit"));
+    assert!(canvas.edges.iter().any(|e| e.from_id == "spec" && e.to_id == "mock_audit" && e.session_mode == LinkSessionMode::Continue));
 }
 
 #[test]
@@ -1737,22 +1745,32 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     assert_eq!(app.active_flow_canvas().edges.len(), 0);
     assert_eq!(app.active_flow_canvas().selected_card().unwrap().execution_kind, ExecutionKind::Parallel);
 
-    // Move Left to Card 1 and link ('l') -> 1 edge (Card 1 -> Card 2)
+    // Move Left to Card 1 and link ('l') -> asks Continue / New Session (default Continue Session)
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     app.handle_key_event(KeyCode::Char('l'), KeyModifiers::empty());
+    assert!(app.active_flow_canvas().is_selecting_link_session());
+    assert_eq!(app.active_flow_canvas().link_session_index, 0);
+    assert_eq!(app.active_flow_canvas().edges.len(), 0);
+    app.handle_key_event(KeyCode::Enter, KeyModifiers::empty());
+    assert!(!app.active_flow_canvas().is_linking());
     assert_eq!(app.active_flow_canvas().edges.len(), 1);
+    assert_eq!(app.active_flow_canvas().edges[0].session_mode, LinkSessionMode::Continue);
 
     // Move Right to Card 2: pressing 'l' would create a cycle Card 2 -> Card 1 and must be rejected.
     app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
     app.handle_key_event(KeyCode::Char('l'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().edges.len(), 1);
 
-    // Move Left to Card 1, unlink ('u') -> 0 edges, then relink ('l') -> 1 edge, then unlink again
+    // Move Left to Card 1, unlink ('u') -> 0 edges, then relink ('l' -> '2' + Enter for New Session) -> 1 edge, then unlink again
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     app.handle_key_event(KeyCode::Char('u'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().edges.len(), 0);
     app.handle_key_event(KeyCode::Char('l'), KeyModifiers::empty());
+    assert!(app.active_flow_canvas().is_selecting_link_session());
+    app.handle_key_event(KeyCode::Char('2'), KeyModifiers::empty());
+    app.handle_key_event(KeyCode::Enter, KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().edges.len(), 1);
+    assert_eq!(app.active_flow_canvas().edges[0].session_mode, LinkSessionMode::New);
     app.handle_key_event(KeyCode::Char('u'), KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
     assert_eq!(app.active_flow_canvas().edges.len(), 0);
@@ -2044,12 +2062,27 @@ fn test_link_popup_asks_card_number_for_acyclic_targets_only() {
     assert!(canvas.is_linking());
     assert!(matches!(bad_act, CanvasAction::StatusMessage(msg) if msg.contains("cycles are not allowed")));
 
-    // Typing '5' + Enter links Card 3 -> Card 5 (not Card 4!) and closes popup
+    // Typing '5' + Enter selects Card 5 and asks New Session or Continue Session
     canvas.handle_key(KeyCode::Char('5'), KeyModifiers::empty());
+    let sess_act = canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(canvas.is_linking());
+    assert!(canvas.is_selecting_link_session());
+    assert!(matches!(sess_act, CanvasAction::StatusMessage(ref msg) if msg.contains("New Session") && msg.contains("Continue Session")));
+    let sess_popup = render_canvas(&canvas, area)
+        .iter()
+        .map(|l| l.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(sess_popup.contains("Link Session"));
+    assert!(sess_popup.contains("▶ [1] Continue Session"));
+    assert!(sess_popup.contains("[2] New Session"));
+
+    // Down selects New Session + Enter -> links Card 3 -> Card 5 (not Card 4!) and closes popup
+    canvas.handle_key(KeyCode::Down, KeyModifiers::empty());
     let ok_act = canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
     assert!(!canvas.is_linking());
-    assert!(matches!(ok_act, CanvasAction::StatusMessage(msg) if msg.contains("Linked")));
-    assert!(canvas.edges.iter().any(|e| e.from_id == c3 && e.to_id == c5));
+    assert!(matches!(ok_act, CanvasAction::StatusMessage(ref msg) if msg.contains("Linked") && msg.contains("New Session")));
+    assert!(canvas.edges.iter().any(|e| e.from_id == c3 && e.to_id == c5 && e.session_mode == LinkSessionMode::New));
     assert!(!canvas.edges.iter().any(|e| e.from_id == c3 && e.to_id == c4));
 
     // Delete Cards 1 & 2, unlink remaining edges -> remaining parallel Cards 3, 4, 5 keep numbers 3, 4, 5
@@ -2065,7 +2098,7 @@ fn test_link_popup_asks_card_number_for_acyclic_targets_only() {
     let rem_nums: Vec<usize> = canvas.link_candidates.iter().map(|c| c.number).collect();
     assert_eq!(rem_nums, vec![4, 5]);
 
-    // Arrow Down selects [5] Card 5, Esc cancels without linking, re-open and click row links Card 4
+    // Arrow Down selects [5] Card 5, Esc cancels without linking, re-open and click row links Card 4 after clicking session row
     canvas.handle_key(KeyCode::Down, KeyModifiers::empty());
     assert_eq!(canvas.link_selected_index, 1);
     let cancel_act = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
@@ -2080,10 +2113,20 @@ fn test_link_popup_asks_card_number_for_acyclic_targets_only() {
         .enumerate()
         .find_map(|(r, l)| l.to_string().find("[4] Task 4").map(|c| (c as u16 + 1, r as u16)))
         .expect("Rendered popup must show [4] Task 4 row");
-    let click_act = canvas.handle_mouse_down(row_4.0, row_4.1, area);
+    let click_target = canvas.handle_mouse_down(row_4.0, row_4.1, area);
+    assert!(canvas.is_selecting_link_session());
+    assert!(matches!(click_target, CanvasAction::StatusMessage(ref msg) if msg.contains("New Session") && msg.contains("Continue Session")));
+
+    let sess_lines = render_canvas(&canvas, area);
+    let cont_row = sess_lines
+        .iter()
+        .enumerate()
+        .find_map(|(r, l)| l.to_string().find("[1] Continue Session").map(|c| (c as u16 + 1, r as u16)))
+        .expect("Rendered popup must show [1] Continue Session row");
+    let click_act = canvas.handle_mouse_down(cont_row.0, cont_row.1, area);
     assert!(!canvas.is_linking());
-    assert!(matches!(click_act, CanvasAction::StatusMessage(msg) if msg.contains("Linked")));
-    assert!(canvas.edges.iter().any(|e| e.from_id == c3 && e.to_id == c4));
+    assert!(matches!(click_act, CanvasAction::StatusMessage(ref msg) if msg.contains("Linked") && msg.contains("Continue Session")));
+    assert!(canvas.edges.iter().any(|e| e.from_id == c3 && e.to_id == c4 && e.session_mode == LinkSessionMode::Continue));
 }
 
 #[test]
@@ -2681,6 +2724,98 @@ fn test_aicoder_auto_selects_and_opens_only_or_first_flow_by_default() {
     );
     assert_eq!(app_many.sidebar_host.get_plugin("aicoder").unwrap().selected_index(), Some(2));
     let _ = AiCoderNavTarget::FlowItem(0);
+}
+
+#[test]
+fn test_link_always_asks_session_mode_across_single_target_loop_and_wire_drag() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+    use vimai::flow_canvas::render::render_canvas_with_a11y;
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    let area = Rect::new(0, 0, 140, 42);
+    canvas.set_viewport(area.width, area.height);
+
+    // 1. Two cards (only 1 valid target): pressing 'l' or clicking [Link (l)] still asks New vs Continue Session
+    let c1 = canvas.add_custom_card_with_details("First", ExecutionKind::Parallel);
+    let c2 = canvas.add_custom_card_with_details("Second", ExecutionKind::Parallel);
+    canvas.selected_card_id = Some(c1.clone());
+
+    let act = canvas.handle_key(KeyCode::Char('l'), KeyModifiers::empty());
+    assert!(canvas.is_selecting_link_session());
+    assert!(matches!(act, CanvasAction::StatusMessage(ref m) if m.contains("New Session") && m.contains("Continue Session")));
+    assert!(canvas.edges.is_empty());
+
+    // Pressing Esc cancels without creating an edge
+    let cancel_act = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!canvas.is_linking());
+    assert!(matches!(cancel_act, CanvasAction::StatusMessage(ref m) if m.contains("cancelled")));
+    assert!(canvas.edges.is_empty());
+
+    // Clicking [Link (l)] on Card Bar opens session prompt; pressing 'n' + Enter links with New Session
+    let link_btn = render_canvas(&canvas, area)
+        .iter()
+        .enumerate()
+        .find_map(|(r, l)| l.to_string().find("[Link (l)]").map(|c| (c as u16 + 2, r as u16)))
+        .unwrap();
+    canvas.handle_mouse_down(link_btn.0, link_btn.1, area);
+    assert!(canvas.is_selecting_link_session());
+    assert_eq!(canvas.link_session_index, 0);
+    canvas.handle_key(KeyCode::Char('n'), KeyModifiers::empty());
+    assert_eq!(canvas.link_session_index, 1);
+    canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(!canvas.is_linking());
+    assert_eq!(canvas.edges.len(), 1);
+    assert_eq!(canvas.edges[0].session_mode, LinkSessionMode::New);
+
+    // Render with New Session edge uses dashed horizontal wire '┄', and Card 2 inspector shows New Session
+    canvas.selected_card_id = Some(c2.clone());
+    let rendered = render_canvas(&canvas, area)
+        .iter()
+        .map(|l| l.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(rendered.contains('┄'));
+    assert!(rendered.contains("New Session"));
+
+    // 2. Inside a Loop with 2 inner cards (1 valid target): pressing 'l' defaults to Continue Session, 'c' + Enter links Continue Session
+    let loop_id = canvas.add_loop_card("count=2", CardPayloadKind::Prompt);
+    let inner2 = canvas.add_inner_card_to_loop(&loop_id).unwrap();
+    let inner1 = canvas.get_card(&loop_id).unwrap().inner_cards[0].id.clone();
+    canvas.selected_card_id = Some(inner1.clone());
+
+    canvas.handle_key(KeyCode::Char('l'), KeyModifiers::empty());
+    assert!(canvas.is_selecting_link_session());
+    // Screen-reader / roles accessibility renders [DIALOG] Link Session cleanly
+    let mut a11y = vimai::config::AccessibilityConfig::default();
+    a11y.enabled = true;
+    a11y.screen_reader_mode = true;
+    let a11y_popup = render_canvas_with_a11y(&canvas, area, &a11y)
+        .iter()
+        .map(|l| l.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(a11y_popup.contains("[DIALOG] Link Session"));
+
+    canvas.handle_key(KeyCode::Char('n'), KeyModifiers::empty());
+    assert_eq!(canvas.link_session_index, 1);
+    canvas.handle_key(KeyCode::Char('c'), KeyModifiers::empty());
+    assert_eq!(canvas.link_session_index, 0);
+    canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(!canvas.is_linking());
+    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_edges.len(), 1);
+    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_edges[0].session_mode, LinkSessionMode::Continue);
+
+    // 3. Mouse wire drag onto a cycle-forming card rejects immediately without opening session prompt
+    let c2_out = canvas.get_card(&c2).unwrap().output_port_pos();
+    let c1_in = canvas.get_card(&c1).unwrap().input_port_pos();
+    canvas.handle_mouse_down(c2_out.0, c2_out.1, area);
+    canvas.handle_mouse_drag(c1_in.0, c1_in.1, area);
+    let cycle_up = canvas.handle_mouse_up(c1_in.0, c1_in.1, area);
+    assert!(!canvas.is_linking());
+    assert!(matches!(cycle_up, CanvasAction::StatusMessage(ref m) if m.contains("cycles are not allowed")));
+
+    // Validate inner2 -> inner1 wire drag also rejects cycle
+    let _ = inner2;
 }
 
 

@@ -1,6 +1,22 @@
 use serde::{Deserialize, Serialize};
 use super::card::ExecutionKind;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum LinkSessionMode {
+    #[default]
+    Continue,
+    New,
+}
+
+impl LinkSessionMode {
+    pub fn label(&self) -> &'static str {
+        match self {
+            LinkSessionMode::Continue => "Continue Session",
+            LinkSessionMode::New => "New Session",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FlowEdge {
     pub id: String,
@@ -8,16 +24,28 @@ pub struct FlowEdge {
     pub to_id: String,
     pub kind: ExecutionKind,
     pub active: bool,
+    #[serde(default)]
+    pub session_mode: LinkSessionMode,
 }
 
 impl FlowEdge {
     pub fn new(id: impl Into<String>, from_id: impl Into<String>, to_id: impl Into<String>) -> Self {
+        Self::new_with_session(id, from_id, to_id, LinkSessionMode::Continue)
+    }
+
+    pub fn new_with_session(
+        id: impl Into<String>,
+        from_id: impl Into<String>,
+        to_id: impl Into<String>,
+        session_mode: LinkSessionMode,
+    ) -> Self {
         Self {
             id: id.into(),
             from_id: from_id.into(),
             to_id: to_id.into(),
             kind: ExecutionKind::Sequential,
             active: false,
+            session_mode,
         }
     }
 
@@ -33,6 +61,7 @@ impl FlowEdge {
             to_id: to_id.into(),
             kind,
             active: false,
+            session_mode: LinkSessionMode::Continue,
         }
     }
 

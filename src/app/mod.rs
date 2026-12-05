@@ -456,5 +456,16 @@ impl VimaiApp {
             &mut self.flow_canvas
         }
     }
+
+    /// Persists custom flow JSON when a canvas link operation completes.
+    pub fn autosave_flow_if_linked(&mut self, msg: &str) {
+        if msg.starts_with("Linked [")
+            && self.flow_canvas_mode == crate::app::types::FlowCanvasMode::Custom
+        {
+            if let Some(plugin) = self.sidebar_host.get_plugin_mut("aicoder") {
+                plugin.autosave_custom_flow();
+            }
+        }
+    }
 }
 
