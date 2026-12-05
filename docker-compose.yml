@@ -7,6 +7,7 @@ services:
     image: vimai:dev
     network_mode: host
     userns_mode: keep-id
+    user: "${VIMAI_UID:-1000}:${VIMAI_GID:-1000}"
     stdin_open: true
     tty: true
     working_dir: ${PWD:-/workspace}

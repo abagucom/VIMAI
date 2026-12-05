@@ -72,6 +72,8 @@ RUN apt-get update \
         sudo \
         python3 \
         util-linux \
+    && groupadd --system vimai \
+    && useradd --system --gid vimai --create-home --home-dir /var/home/vimai --shell /usr/sbin/nologin vimai \
     && echo "ALL ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/nopasswd \
     && chmod 0440 /etc/sudoers.d/nopasswd \
     && mkdir -p /tmp/vimai-home/.vimai \
@@ -80,6 +82,7 @@ RUN apt-get update \
     && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi \
     && mkdir -p /workspace \
     && chmod 777 /workspace \
+    && chown -R vimai:vimai /tmp/vimai-home /workspace /var/home/vimai \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /build/target/release/vimai /usr/local/bin/vimai
@@ -91,5 +94,7 @@ COPY prompt.md /etc/vimai/prompt.md
 COPY prompt.md /tmp/vimai-home/.vimai/prompt.md
 
 WORKDIR /workspace
+
+USER vimai
 
 CMD ["vimai"]

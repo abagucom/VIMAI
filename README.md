@@ -112,6 +112,17 @@ The repository includes a battle-tested `Makefile` that automatically detects wh
 - **Container Engine**: [Podman](https://podman.io/) (preferred on Linux) or [Docker](https://www.docker.com/).
 - **Host Dependencies**: No local Rust installation is required to build or run VIMAI when using the container targets.
 
+### Host UID/GID Mapping
+
+- Makefile runtime targets (`dev`, `shell`, `run`, `test`, `check`) execute containers as your host UID/GID so bind-mounted workspace files remain writable and ownership-safe.
+- Docker Compose files use `user: ${VIMAI_UID:-1000}:${VIMAI_GID:-1000}`. If your host UID/GID is not `1000:1000`, export both variables before launching Compose:
+
+```bash
+export VIMAI_UID="$(id -u)"
+export VIMAI_GID="$(id -g)"
+docker compose -f docker-compose.dev.yml up
+```
+
 ### Makefile Targets
 
 | Target | Description |

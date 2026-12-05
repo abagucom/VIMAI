@@ -2,6 +2,9 @@
 RUNTIME         := $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
 IS_PODMAN       := $(shell $(RUNTIME) --version 2>/dev/null | grep -qi podman && echo 1 || echo 0)
 USERNS_FLAG     := $(if $(filter 1,$(IS_PODMAN)),--userns=keep-id,)
+HOST_UID        := $(shell id -u)
+HOST_GID        := $(shell id -g)
+USER_FLAG       := --user $(HOST_UID):$(HOST_GID)
 VOLUME_SUFFIX   := $(if $(filter 1,$(IS_PODMAN)),:z,)
 DEV_IMAGE       := vimai-dev-env
 DEV_CONTAINER   := vimai-dev
@@ -30,6 +33,7 @@ dev: clean-dev dev-build
 		--name $(DEV_CONTAINER) \
 		--network=host \
 		$(USERNS_FLAG) \
+		$(USER_FLAG) \
 		-e HOME=/tmp/vimai-home \
 		-e TERM=xterm-256color \
 		-e COLORTERM=truecolor \
@@ -52,6 +56,7 @@ shell: dev-build
 	$(RUNTIME) run --rm -it \
 		--network=host \
 		$(USERNS_FLAG) \
+		$(USER_FLAG) \
 		-e HOME=/tmp/vimai-home \
 		-e TERM=xterm-256color \
 		-e COLORTERM=truecolor \
@@ -72,6 +77,7 @@ run: clean-prod build
 		--name $(PROD_CONTAINER) \
 		--network=host \
 		$(USERNS_FLAG) \
+		$(USER_FLAG) \
 		-e HOME=/tmp/vimai-home \
 		-e TERM=xterm-256color \
 		-e COLORTERM=truecolor \
@@ -90,6 +96,7 @@ prod: run
 test:
 	$(RUNTIME) run --rm \
 		$(USERNS_FLAG) \
+		$(USER_FLAG) \
 		--pids-limit=4096 \
 		-v $(CURDIR):$(CURDIR)$(VOLUME_SUFFIX) \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
@@ -101,6 +108,7 @@ test:
 check:
 	$(RUNTIME) run --rm \
 		$(USERNS_FLAG) \
+		$(USER_FLAG) \
 		-v $(CURDIR):$(CURDIR)$(VOLUME_SUFFIX) \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:$(CURDIR)/target \
