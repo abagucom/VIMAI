@@ -43,7 +43,8 @@ impl VimaiApp {
 
         // Open Folder in New Window Popup
         if self.open_folder_popup.is_visible {
-            let max_sugg = self.open_folder_popup.suggestions.len();
+            let filtered = self.filtered_folder_suggestions();
+            let max_sugg = filtered.len();
             match code {
                 KeyCode::Esc => {
                     self.close_open_folder_popup();
@@ -55,6 +56,12 @@ impl VimaiApp {
                 }
                 KeyCode::Backspace => {
                     self.open_folder_popup.input.pop();
+                    self.clamp_open_folder_selection();
+                    return;
+                }
+                KeyCode::Char('u') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.open_folder_popup.input.clear();
+                    self.clamp_open_folder_selection();
                     return;
                 }
                 KeyCode::Up => {
@@ -106,17 +113,15 @@ impl VimaiApp {
                     return;
                 }
                 KeyCode::Tab => {
-                    if let Some(s) = self
-                        .open_folder_popup
-                        .suggestions
-                        .get(self.open_folder_popup.selected_index)
-                    {
+                    if let Some(s) = filtered.get(self.open_folder_popup.selected_index) {
                         self.open_folder_popup.input = s.display().to_string();
+                        self.clamp_open_folder_selection();
                     }
                     return;
                 }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                     self.open_folder_popup.input.push(c);
+                    self.clamp_open_folder_selection();
                     return;
                 }
                 _ => return,
@@ -137,6 +142,11 @@ impl VimaiApp {
                 }
                 KeyCode::Backspace => {
                     self.open_file_popup.input.pop();
+                    self.clamp_open_file_selection();
+                    return;
+                }
+                KeyCode::Char('u') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.open_file_popup.input.clear();
                     self.clamp_open_file_selection();
                     return;
                 }
@@ -221,6 +231,10 @@ impl VimaiApp {
                     self.rename_popup.input.pop();
                     return;
                 }
+                KeyCode::Char('u') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.rename_popup.input.clear();
+                    return;
+                }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                     self.rename_popup.input.push(c);
                     return;
@@ -229,10 +243,53 @@ impl VimaiApp {
             }
         }
 
-        // Help Overlay
-        if self.help_visible && (code == KeyCode::Esc || (code == KeyCode::Char('q') && modifiers.is_empty())) {
-            self.help_visible = false;
-            return;
+        // Help Overlay (WCAG 2.1.2 modal containment + full keyboard scrolling)
+        if self.help_visible {
+            if crate::input::matches_any_binding(code, modifiers, &self.config.shortcuts.help) {
+                self.help_visible = false;
+                self.help_scroll_offset = 0;
+                self.announce_polite("Closed Shortcuts Help.");
+                return;
+            }
+            match code {
+                KeyCode::Esc | KeyCode::Enter => {
+                    self.help_visible = false;
+                    self.help_scroll_offset = 0;
+                    self.announce_polite("Closed Shortcuts Help.");
+                    return;
+                }
+                KeyCode::Char('q') if modifiers.is_empty() => {
+                    self.help_visible = false;
+                    self.help_scroll_offset = 0;
+                    self.announce_polite("Closed Shortcuts Help.");
+                    return;
+                }
+                KeyCode::Up => {
+                    self.scroll_shortcut_help(-1);
+                    return;
+                }
+                KeyCode::Down => {
+                    self.scroll_shortcut_help(1);
+                    return;
+                }
+                KeyCode::PageUp => {
+                    self.scroll_shortcut_help(-10);
+                    return;
+                }
+                KeyCode::PageDown => {
+                    self.scroll_shortcut_help(10);
+                    return;
+                }
+                KeyCode::Home => {
+                    self.help_scroll_offset = 0;
+                    return;
+                }
+                KeyCode::End => {
+                    self.scroll_shortcut_help(10_000);
+                    return;
+                }
+                _ => return,
+            }
         }
 
         // 1. Global Shortcuts

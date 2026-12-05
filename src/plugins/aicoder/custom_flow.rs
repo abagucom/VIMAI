@@ -1128,6 +1128,8 @@ impl AddFlowWorkflow {
         use ratatui::text::{Line, Span};
 
         let sep = "─".repeat(max_w.min(40));
+        let muted = Color::Rgb(148, 160, 180);
+        let border_fg = Color::Rgb(92, 106, 132);
         let mut lines = Vec::new();
 
         let flow_label = if let Some(ref fname) = self.current_flow_filename {
@@ -1144,7 +1146,7 @@ impl AddFlowWorkflow {
             Span::raw(" "),
             Span::styled(flow_label, Style::default().fg(Color::LightYellow)),
         ]));
-        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(border_fg))));
 
         if self.is_expanded {
             lines.push(Line::from(vec![
@@ -1153,24 +1155,24 @@ impl AddFlowWorkflow {
             lines.push(Line::from(vec![
                 Span::styled("Saved Flows (flows/):", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
                 Span::raw(" "),
-                Span::styled("[<N> New, ↑/↓ Switch]", Style::default().fg(Color::DarkGray)),
+                Span::styled("[<N> New, ↑/↓ Switch]", Style::default().fg(muted)),
             ]));
             if self.saved_flows.is_empty() {
-                lines.push(Line::from(Span::styled("  (No saved flows yet)", Style::default().fg(Color::DarkGray))));
+                lines.push(Line::from(Span::styled("  (No saved flows yet)", Style::default().fg(muted))));
             } else {
                 for flow in &self.saved_flows {
                     let is_cur = self.current_flow_filename.as_deref() == Some(&flow.filename);
                     let (marker, marker_color, title_color) = if is_cur {
                         ("  ● ", Color::LightYellow, Color::White)
                     } else {
-                        ("  ○ ", Color::DarkGray, Color::Gray)
+                        ("  ○ ", muted, Color::Gray)
                     };
                     let card_desc = if flow.card_count == 1 { "1 card" } else { &format!("{} cards", flow.card_count) };
 
                     let mut spans = vec![
                         Span::styled(marker, Style::default().fg(marker_color).add_modifier(Modifier::BOLD)),
                         Span::styled(flow.filename.clone(), Style::default().fg(title_color).add_modifier(if is_cur { Modifier::BOLD } else { Modifier::empty() })),
-                        Span::styled(format!(" ({})", card_desc), Style::default().fg(Color::DarkGray)),
+                        Span::styled(format!(" ({})", card_desc), Style::default().fg(muted)),
                     ];
                     if is_cur {
                         spans.push(Span::styled(" [Active]", Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)));
@@ -1178,7 +1180,7 @@ impl AddFlowWorkflow {
                     lines.push(Line::from(spans));
                 }
             }
-            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(border_fg))));
         }
 
         lines.extend(self.render_styled_card_details(max_w, is_editing, cursor_pos));
@@ -1195,6 +1197,8 @@ impl AddFlowWorkflow {
         use ratatui::text::{Line, Span};
 
         let sep = "─".repeat(max_w.min(40));
+        let muted = Color::Rgb(148, 160, 180);
+        let border_fg = Color::Rgb(92, 106, 132);
         let mut lines = Vec::new();
 
         if self.canvas.cards.is_empty() {
@@ -1211,8 +1215,8 @@ impl AddFlowWorkflow {
                 Span::styled("> ", Style::default().fg(Color::Cyan)),
                 Span::styled(format!("[{}_]", self.canvas.rename_input), Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
             ]));
-            lines.push(Line::from(Span::styled("Press <Enter> to save, <Esc> to cancel", Style::default().fg(Color::DarkGray))));
-            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+            lines.push(Line::from(Span::styled("Press <Enter> to save, <Esc> to cancel", Style::default().fg(muted))));
+            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(border_fg))));
         }
         if let Some(card) = self.canvas.selected_card() {
             let kind_suffix = match card.card_kind {
@@ -1243,7 +1247,7 @@ impl AddFlowWorkflow {
             if self.prompt_input.is_empty() && !is_editing {
                 let hint = format!("Enter card {} (Press <e> to type)...", card.payload_kind.label().to_lowercase());
                 for l in wrap_text_line(&hint, max_w) {
-                    lines.push(Line::from(Span::styled(l, Style::default().fg(Color::DarkGray))));
+                    lines.push(Line::from(Span::styled(l, Style::default().fg(muted))));
                 }
             } else {
                 let p_prefix = if is_editing { "> " } else { "  " };
@@ -1254,7 +1258,7 @@ impl AddFlowWorkflow {
             }
 
             if !card.response.is_empty() {
-                lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+                lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(border_fg))));
                 lines.push(Line::from(Span::styled("Execution Output:", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD))));
                 for r_line in card.response.lines().take(8) {
                     for l in wrap_text_line(r_line, max_w) {

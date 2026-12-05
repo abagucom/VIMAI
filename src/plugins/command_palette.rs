@@ -231,16 +231,23 @@ impl SidebarPlugin for CommandPalettePlugin {
     }
 
     fn render_styled_lines(&self, width: u16) -> Vec<ratatui::text::Line<'static>> {
+        use ratatui::style::{Color, Modifier, Style};
+        use ratatui::text::{Line, Span};
+
         let lines = self.render_lines(width);
+        let accent = Color::Rgb(102, 217, 239);
+        let focus_fg = Color::Rgb(255, 213, 90);
+        let primary_fg = Color::Rgb(236, 241, 248);
+        let muted_fg = Color::Rgb(148, 160, 180);
+        let sel_bg = Color::Rgb(38, 66, 108);
+
         if self.save_workspace_input.is_some() {
             return lines
                 .into_iter()
                 .map(|l| {
-                    ratatui::text::Line::from(ratatui::text::Span::styled(
+                    Line::from(Span::styled(
                         l,
-                        ratatui::style::Style::default()
-                            .fg(ratatui::style::Color::Cyan)
-                            .add_modifier(ratatui::style::Modifier::BOLD),
+                        Style::default().fg(accent).add_modifier(Modifier::BOLD),
                     ))
                 })
                 .collect();
@@ -257,19 +264,36 @@ impl SidebarPlugin for CommandPalettePlugin {
                 line.starts_with("> ")
             };
 
-            if is_selected_row {
-                styled.push(ratatui::text::Line::from(ratatui::text::Span::styled(
-                    line,
-                    ratatui::style::Style::default()
-                        .fg(ratatui::style::Color::Yellow)
-                        .add_modifier(ratatui::style::Modifier::BOLD),
-                )));
+            let row_bg = if is_selected_row { Some(sel_bg) } else { None };
+            let apply_bg = |s: Style| if let Some(b) = row_bg { s.bg(b) } else { s };
+            let label_style = apply_bg(
+                Style::default()
+                    .fg(if is_selected_row { focus_fg } else { primary_fg })
+                    .add_modifier(if is_selected_row { Modifier::BOLD } else { Modifier::empty() }),
+            );
+
+            let mut spans = Vec::new();
+            if let Some(dot_pos) = line.find(". ") {
+                let prefix_end = dot_pos + 2;
+                let (marker_num, rest) = line.split_at(prefix_end);
+                spans.push(Span::styled(
+                    marker_num.to_string(),
+                    apply_bg(Style::default().fg(if is_selected_row { focus_fg } else { muted_fg }).add_modifier(Modifier::BOLD)),
+                ));
+                if let Some(paren_pos) = rest.rfind(" (") {
+                    let (title, tag) = rest.split_at(paren_pos);
+                    spans.push(Span::styled(title.to_string(), label_style));
+                    spans.push(Span::styled(
+                        tag.to_string(),
+                        apply_bg(Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+                    ));
+                } else {
+                    spans.push(Span::styled(rest.to_string(), label_style));
+                }
             } else {
-                styled.push(ratatui::text::Line::from(ratatui::text::Span::styled(
-                    line,
-                    ratatui::style::Style::default().fg(ratatui::style::Color::White),
-                )));
+                spans.push(Span::styled(line, label_style));
             }
+            styled.push(Line::from(spans));
         }
         styled
     }
@@ -330,6 +354,22 @@ impl SidebarPlugin for CommandPalettePlugin {
                 }
                 KeyCode::Down => {
                     self.selected = (self.selected + 1) % self.items.len();
+                    return Vec::new();
+                }
+                KeyCode::Home => {
+                    self.selected = 0;
+                    return Vec::new();
+                }
+                KeyCode::End => {
+                    self.selected = self.items.len().saturating_sub(1);
+                    return Vec::new();
+                }
+                KeyCode::PageUp => {
+                    self.selected = self.selected.saturating_sub(6);
+                    return Vec::new();
+                }
+                KeyCode::PageDown => {
+                    self.selected = (self.selected + 6).min(self.items.len().saturating_sub(1));
                     return Vec::new();
                 }
                 KeyCode::Enter => {

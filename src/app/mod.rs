@@ -69,6 +69,9 @@ impl VimaiApp {
             sidebar_host,
             session_manager: SessionManager::new(),
             help_visible: false,
+            help_scroll_offset: 0,
+            help_visible_height: std::cell::Cell::new(20),
+            accessibility_help_visible_height: std::cell::Cell::new(15),
             status_message: None,
             should_quit: false,
             next_pane_id: 4,
@@ -242,10 +245,27 @@ impl VimaiApp {
             print!("\x07");
         }
         if self.config.accessibility.status_announcements {
-            print!("\x1b]9;VIMAI: {}\x07", message);
-            print!("\x1b]777;notify;VIMAI;{}\x07", message);
+            let safe_msg = crate::ui::sanitize_osc_text(message);
+            if !safe_msg.is_empty() {
+                print!("\x1b]9;VIMAI: {}\x07", safe_msg);
+                print!("\x1b]777;notify;VIMAI;{}\x07", safe_msg);
+            }
         }
         let _ = std::io::stdout().flush();
+    }
+
+    pub fn is_live_region_visible(&self, total_height: u16) -> bool {
+        let main_height = Self::layout_height(total_height);
+        self.status_message.is_some() && main_height >= 8
+    }
+
+    pub fn effective_body_height(&self, total_height: u16) -> u16 {
+        let main_height = Self::layout_height(total_height);
+        if self.is_live_region_visible(total_height) {
+            main_height.saturating_sub(1)
+        } else {
+            main_height
+        }
     }
 
     pub fn recent_announcements(&self) -> Vec<String> {

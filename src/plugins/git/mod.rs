@@ -240,6 +240,177 @@ impl SidebarPlugin for GitPlugin {
         lines
     }
 
+    fn render_styled_lines(&self, _width: u16) -> Vec<ratatui::text::Line<'static>> {
+        use ratatui::style::{Color, Modifier, Style};
+        use ratatui::text::{Line, Span};
+
+        let accent = Color::Rgb(102, 217, 239);
+        let focus_fg = Color::Rgb(255, 213, 90);
+        let primary_fg = Color::Rgb(236, 241, 248);
+        let muted_fg = Color::Rgb(148, 160, 180);
+        let border_fg = Color::Rgb(92, 106, 132);
+        let success_fg = Color::Rgb(102, 217, 142);
+        let danger_fg = Color::Rgb(247, 118, 142);
+        let info_fg = Color::Rgb(130, 170, 255);
+        let sel_bg = Color::Rgb(38, 66, 108);
+
+        let mut lines = Vec::new();
+        lines.push(Line::from(vec![
+            Span::styled("Branch: ", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+            Span::styled(self.current_branch.clone(), Style::default().fg(success_fg).add_modifier(Modifier::BOLD)),
+        ]));
+        lines.push(Line::from(Span::styled(
+            "────────────────────────────────────────".to_string(),
+            Style::default().fg(border_fg),
+        )));
+
+        let actions = [
+            ("[Stage All]", success_fg),
+            ("[Unstage All]", Color::Rgb(255, 203, 107)),
+            ("[Commit Changes]", accent),
+            ("[Checkout Existing Branch]", info_fg),
+            ("[Checkout New Branch]", info_fg),
+            ("[Git Push]", Color::Rgb(199, 146, 234)),
+        ];
+        for (i, (action, action_color)) in actions.iter().enumerate() {
+            let is_sel = self.selected == i;
+            let row_bg = if is_sel { Some(sel_bg) } else { None };
+            let apply_bg = |s: Style| if let Some(b) = row_bg { s.bg(b) } else { s };
+            lines.push(Line::from(vec![
+                Span::styled(
+                    if is_sel { "> " } else { "  " },
+                    apply_bg(Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+                ),
+                Span::styled(
+                    (*action).to_string(),
+                    apply_bg(
+                        Style::default()
+                            .fg(if is_sel { focus_fg } else { *action_color })
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                ),
+            ]));
+        }
+
+        if self.commit_mode {
+            lines.push(Line::from(vec![
+                Span::styled("Commit Msg: ", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+                Span::styled(format!("{}_", self.commit_message), Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+                Span::styled(" (Enter commit, Esc cancel)", Style::default().fg(muted_fg)),
+            ]));
+        }
+
+        if self.checkout_new_mode {
+            lines.push(Line::from(vec![
+                Span::styled("New Branch: ", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+                Span::styled(format!("{}_", self.new_branch_input), Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+                Span::styled(" (Enter create, Esc cancel)", Style::default().fg(muted_fg)),
+            ]));
+        }
+
+        if self.checkout_existing_mode {
+            let filtered = self.filtered_existing_branches();
+            lines.push(Line::from(vec![
+                Span::styled("Checkout Branch: ", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+                Span::styled(format!("{}_", self.checkout_existing_input), Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+                Span::styled(" (Arrows select, Enter checkout, Esc cancel)", Style::default().fg(muted_fg)),
+            ]));
+            if filtered.is_empty() {
+                lines.push(Line::from(Span::styled(
+                    "  (no matching branches)".to_string(),
+                    Style::default().fg(muted_fg),
+                )));
+            } else {
+                for (i, branch) in filtered.iter().enumerate() {
+                    let is_sel = self.selected_branch_idx == i;
+                    let is_cur = branch == &self.current_branch;
+                    let row_bg = if is_sel { Some(sel_bg) } else { None };
+                    let apply_bg = |s: Style| if let Some(b) = row_bg { s.bg(b) } else { s };
+                    let mut spans = vec![
+                        Span::styled(
+                            if is_sel { "> " } else { "  " },
+                            apply_bg(Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+                        ),
+                        Span::styled(
+                            branch.clone(),
+                            apply_bg(
+                                Style::default()
+                                    .fg(if is_sel { focus_fg } else { primary_fg })
+                                    .add_modifier(if is_sel || is_cur { Modifier::BOLD } else { Modifier::empty() }),
+                            ),
+                        ),
+                    ];
+                    if is_cur {
+                        spans.push(Span::styled(
+                            " (current)",
+                            apply_bg(Style::default().fg(success_fg).add_modifier(Modifier::BOLD)),
+                        ));
+                    }
+                    lines.push(Line::from(spans));
+                }
+            }
+        }
+
+        lines.push(Line::from(Span::styled(
+            "────────────────────────────────────────".to_string(),
+            Style::default().fg(border_fg),
+        )));
+
+        let staged_count = self.entries.iter().filter(|e| e.staged).count();
+        let unstaged_count = self.entries.len() - staged_count;
+
+        lines.push(Line::from(vec![
+            Span::styled("Changes (", Style::default().fg(primary_fg).add_modifier(Modifier::BOLD)),
+            Span::styled(format!("{} staged", staged_count), Style::default().fg(success_fg).add_modifier(Modifier::BOLD)),
+            Span::styled(", ", Style::default().fg(muted_fg)),
+            Span::styled(format!("{} unstaged", unstaged_count), Style::default().fg(Color::Rgb(255, 203, 107)).add_modifier(Modifier::BOLD)),
+            Span::styled("):", Style::default().fg(primary_fg).add_modifier(Modifier::BOLD)),
+        ]));
+
+        for (i, entry) in self.entries.iter().enumerate() {
+            let idx = i + 6;
+            let is_sel = self.selected == idx;
+            let row_bg = if is_sel { Some(sel_bg) } else { None };
+            let apply_bg = |s: Style| if let Some(b) = row_bg { s.bg(b) } else { s };
+            let file_name = entry
+                .path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
+            let status_color = match entry.status.as_str() {
+                "D" => danger_fg,
+                "A" | "??" => success_fg,
+                _ => Color::Rgb(255, 203, 107),
+            };
+            let mut spans = vec![Span::styled(
+                if is_sel { "> " } else { "  " },
+                apply_bg(Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+            )];
+            if entry.staged {
+                spans.push(Span::styled(
+                    "[STAGED] ",
+                    apply_bg(Style::default().fg(success_fg).add_modifier(Modifier::BOLD)),
+                ));
+            }
+            spans.push(Span::styled(
+                format!("{}: ", entry.status),
+                apply_bg(Style::default().fg(status_color).add_modifier(Modifier::BOLD)),
+            ));
+            let mut name_style = Style::default().fg(if is_sel { focus_fg } else { primary_fg });
+            if entry.status == "D" {
+                name_style = name_style.add_modifier(Modifier::CROSSED_OUT);
+            }
+            if is_sel {
+                name_style = name_style.add_modifier(Modifier::BOLD);
+            }
+            spans.push(Span::styled(file_name, apply_bg(name_style)));
+            lines.push(Line::from(spans));
+        }
+
+        lines
+    }
+
     fn selected_index(&self) -> Option<usize> {
         Some(self.selected)
     }
@@ -305,6 +476,17 @@ impl SidebarPlugin for GitPlugin {
                     self.commit();
                     return Vec::new();
                 }
+                KeyCode::Home => {
+                    self.selected_branch_idx = 0;
+                    return Vec::new();
+                }
+                KeyCode::End => {
+                    let count = self.filtered_existing_branches().len();
+                    if count > 0 {
+                        self.selected_branch_idx = count - 1;
+                    }
+                    return Vec::new();
+                }
                 KeyCode::Backspace => {
                     self.commit_message.pop();
                     return Vec::new();
@@ -337,6 +519,17 @@ impl SidebarPlugin for GitPlugin {
                         Ok(msg) => vec![SidebarCommand::SetStatus(msg)],
                         Err(err) => vec![SidebarCommand::SetStatus(format!("Error: {}", err))],
                     };
+                }
+                KeyCode::Home => {
+                    self.selected_branch_idx = 0;
+                    return Vec::new();
+                }
+                KeyCode::End => {
+                    let count = self.filtered_existing_branches().len();
+                    if count > 0 {
+                        self.selected_branch_idx = count - 1;
+                    }
+                    return Vec::new();
                 }
                 KeyCode::Backspace => {
                     self.new_branch_input.pop();
@@ -388,6 +581,17 @@ impl SidebarPlugin for GitPlugin {
                     }
                     return Vec::new();
                 }
+                KeyCode::Home => {
+                    self.selected_branch_idx = 0;
+                    return Vec::new();
+                }
+                KeyCode::End => {
+                    let count = self.filtered_existing_branches().len();
+                    if count > 0 {
+                        self.selected_branch_idx = count - 1;
+                    }
+                    return Vec::new();
+                }
                 KeyCode::Backspace => {
                     self.checkout_existing_input.pop();
                     self.selected_branch_idx = 0;
@@ -413,6 +617,28 @@ impl SidebarPlugin for GitPlugin {
                 KeyCode::Down => {
                     if self.selected + 1 < self.selectable_count() {
                         self.selected += 1;
+                    }
+                    return Vec::new();
+                }
+                KeyCode::Home => {
+                    self.selected = 0;
+                    return Vec::new();
+                }
+                KeyCode::End => {
+                    let total = self.selectable_count();
+                    if total > 0 {
+                        self.selected = total - 1;
+                    }
+                    return Vec::new();
+                }
+                KeyCode::PageUp => {
+                    self.selected = self.selected.saturating_sub(8);
+                    return Vec::new();
+                }
+                KeyCode::PageDown => {
+                    let total = self.selectable_count();
+                    if total > 0 {
+                        self.selected = (self.selected + 8).min(total - 1);
                     }
                     return Vec::new();
                 }

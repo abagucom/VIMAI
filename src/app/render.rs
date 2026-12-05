@@ -1,13 +1,15 @@
 use ratatui::{
-    layout::{Constraint, Direction, Layout},
-    style::{Color, Modifier, Style},
+    layout::{Constraint, Direction, Layout, Position, Rect},
+    style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, Clear, Paragraph, Wrap},
     Frame,
 };
 
 use crate::layout::compute_layout_rects;
-use crate::ui::{centered_rect, cursor_position_in_area, render_screen_lines};
+use crate::ui::{
+    centered_rect, compute_scroll_window, cursor_position_in_area, render_screen_lines, UiTheme,
+};
 use super::types::VimaiApp;
 
 impl VimaiApp {
@@ -51,18 +53,33 @@ impl VimaiApp {
         had_output
     }
 
+    fn build_modal_block(&self, title: String, border_fg: ratatui::style::Color, theme: &UiTheme) -> Block<'static> {
+        Block::default()
+            .borders(theme.borders())
+            .border_type(theme.modal_border_type())
+            .title(Line::from(Span::styled(
+                title,
+                Style::default().fg(border_fg).add_modifier(Modifier::BOLD),
+            )))
+            .border_style(Style::default().fg(border_fg).add_modifier(Modifier::BOLD))
+            .style(theme.modal_surface_style())
+    }
+
+    fn popup_input_cursor_pos(popup_rect: Rect, row_offset: u16, input: &str) -> Option<Position> {
+        if popup_rect.width <= 6 || popup_rect.height <= row_offset + 2 {
+            return None;
+        }
+        let input_w = unicode_width::UnicodeWidthStr::width(input) as u16;
+        let max_x = popup_rect.x + popup_rect.width.saturating_sub(2);
+        let cx = (popup_rect.x + 4 + input_w).min(max_x);
+        let cy = popup_rect.y + 1 + row_offset;
+        Some(Position::new(cx, cy))
+    }
+
     pub fn render(&mut self, f: &mut Frame) {
         let size = f.area();
-        let main_height = Self::layout_height(size.height);
-        let a11y_live_visible = (self.config.accessibility.is_active()
-            || self.config.accessibility.screen_reader_mode)
-            && self.status_message.is_some()
-            && main_height >= 8;
-        let body_height = if a11y_live_visible {
-            main_height.saturating_sub(1)
-        } else {
-            main_height
-        };
+        let a11y_live_visible = self.is_live_region_visible(size.height);
+        let body_height = self.effective_body_height(size.height);
 
         let chunks = Layout::default()
             .direction(Direction::Vertical)
@@ -81,17 +98,8 @@ impl VimaiApp {
         let live_area = a11y_live_visible.then(|| chunks[1]);
         let status_area = if a11y_live_visible { chunks[2] } else { chunks[1] };
 
-        let border_kind = if self.config.accessibility.screen_reader_mode {
-            Borders::TOP
-        } else {
-            Borders::ALL
-        };
-        let high_contrast = self.config.accessibility.high_contrast;
-        let focused_border_type = if self.config.accessibility.enabled || high_contrast {
-            BorderType::Thick
-        } else {
-            BorderType::Plain
-        };
+        let theme = UiTheme::from_config(&self.config.accessibility);
+        let border_kind = theme.borders();
 
         // Body split: Sidebar (ICONS 3 lines + NAV customizable %) and Panes (remaining %)
         let (icons_area, nav_area, panes_area) =
@@ -100,15 +108,25 @@ impl VimaiApp {
         if !self.sidebar_collapsed && icons_area.width > 0 && nav_area.width > 0 {
             // 1. Render Navigation Sidebar
             let icons_focused = self.focused == "sidebarNav" || self.focused == "0";
-            let mut icons_label = Self::build_sidebar_panel_label("NAVIGATION", icons_focused);
-            if self.config.accessibility.uses_roles() {
-                icons_label = format!(" [LANDMARK: Navigation]{}", icons_label);
-            }
-            if self.config.accessibility.screen_reader_mode && icons_focused {
-                icons_label = format!("{} [FOCUSED]", icons_label.trim_end());
-            }
             let all_plugin_ids = self.sidebar_host.get_all_plugin_ids();
             let active_id = self.sidebar_host.get_active_view_id();
+            let active_pos = all_plugin_ids.iter().position(|id| id == active_id).unwrap_or(0);
+            let mut icons_label = Self::build_sidebar_panel_label("NAVIGATION", icons_focused);
+            if theme.a11y_active || theme.screen_reader {
+                icons_label = format!(
+                    "{} ({} {}/{}) ",
+                    icons_label.trim_end(),
+                    active_id,
+                    active_pos + 1,
+                    all_plugin_ids.len().max(1)
+                );
+            }
+            if theme.uses_roles {
+                icons_label = format!(" [LANDMARK: Navigation]{}", icons_label);
+            }
+            if theme.screen_reader && icons_focused {
+                icons_label = format!("{} [FOCUSED]", icons_label.trim_end());
+            }
             let icon_line = Self::build_sidebar_navigation_spans_with_a11y(
                 &all_plugin_ids,
                 active_id,
@@ -117,20 +135,19 @@ impl VimaiApp {
                 &self.config.accessibility,
             );
 
+            let icons_title_style = if icons_focused {
+                Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(theme.fg_primary)
+            };
             let icon_block = Block::default()
                 .borders(border_kind)
-                .border_type(if icons_focused { focused_border_type } else { BorderType::Plain })
-                .title(icons_label)
+                .border_type(theme.panel_border_type(icons_focused))
+                .title(Line::from(Span::styled(icons_label, icons_title_style)))
                 .border_style(if icons_focused {
-                    if high_contrast {
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(Color::Yellow)
-                    }
-                } else if high_contrast {
-                    Style::default().fg(Color::White)
+                    Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)
                 } else {
-                    Style::default().fg(Color::DarkGray)
+                    Style::default().fg(theme.fg_border)
                 });
 
             let icon_paragraph = Paragraph::new(vec![icon_line])
@@ -140,10 +157,10 @@ impl VimaiApp {
             // 2. Render NAV Sidebar
             let nav_focused = self.focused == "sidebar" || self.focused == "1";
             let mut nav_label = Self::build_nav_sidebar_label(active_id, nav_focused);
-            if self.config.accessibility.uses_roles() {
+            if theme.uses_roles {
                 nav_label = format!(" [LANDMARK: Complementary]{}", nav_label);
             }
-            if self.config.accessibility.screen_reader_mode && nav_focused {
+            if theme.screen_reader && nav_focused {
                 nav_label = format!("{} [FOCUSED]", nav_label.trim_end());
             }
             let content_width = nav_area.width.saturating_sub(2);
@@ -195,29 +212,26 @@ impl VimaiApp {
                 String::new()
             };
 
+            let nav_title_style = if nav_focused {
+                Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(theme.fg_primary)
+            };
             let mut nav_block = Block::default()
                 .borders(border_kind)
-                .border_type(if nav_focused { focused_border_type } else { BorderType::Plain })
-                .title(nav_label)
+                .border_type(theme.panel_border_type(nav_focused))
+                .title(Line::from(Span::styled(nav_label, nav_title_style)))
                 .border_style(if nav_focused {
-                    if high_contrast {
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(Color::Yellow)
-                    }
+                    Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)
                 } else {
-                    if high_contrast {
-                        Style::default().fg(Color::White)
-                    } else {
-                        Style::default().fg(Color::DarkGray)
-                    }
+                    Style::default().fg(theme.fg_border)
                 });
 
             if !scroll_badge.is_empty() {
                 nav_block = nav_block.title_top(
-                    ratatui::text::Line::from(ratatui::text::Span::styled(
+                    Line::from(Span::styled(
                         scroll_badge,
-                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                        Style::default().fg(theme.fg_accent).add_modifier(Modifier::BOLD),
                     ))
                     .alignment(ratatui::layout::Alignment::Right),
                 );
@@ -236,12 +250,16 @@ impl VimaiApp {
                 let mut scrollbar_state = ScrollbarState::new(max_scroll)
                     .position(self.sidebar_scroll_offset);
                 let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
-                    .begin_symbol(Some("▲"))
-                    .end_symbol(Some("▼"))
-                    .track_symbol(Some("│"))
-                    .thumb_symbol("█")
-                    .thumb_style(Style::default().fg(if high_contrast { Color::Yellow } else { Color::Cyan }).add_modifier(Modifier::BOLD))
-                    .track_style(Style::default().fg(if high_contrast { Color::White } else { Color::DarkGray }));
+                    .begin_symbol(Some(if theme.screen_reader { "^" } else { "▲" }))
+                    .end_symbol(Some(if theme.screen_reader { "v" } else { "▼" }))
+                    .track_symbol(Some(if theme.screen_reader { "|" } else { "│" }))
+                    .thumb_symbol(if theme.screen_reader { "#" } else { "█" })
+                    .thumb_style(
+                        Style::default()
+                            .fg(if theme.high_contrast { theme.fg_focus } else { theme.fg_accent })
+                            .add_modifier(Modifier::BOLD),
+                    )
+                    .track_style(Style::default().fg(theme.fg_border));
                 f.render_stateful_widget(scrollbar, nav_area, &mut scrollbar_state);
             }
         }
@@ -270,7 +288,7 @@ impl VimaiApp {
         for (pane_id, area) in pane_rects {
             let is_focused = self.focused == pane_id.to_string();
             let mut label = self.build_tab_bar_line(pane_id, is_focused);
-            if self.config.accessibility.uses_roles() {
+            if theme.uses_roles {
                 let role_tag = if pane_id == crate::app::types::PRIMARY_PANE_ID {
                     " [LANDMARK: Main]"
                 } else {
@@ -279,7 +297,7 @@ impl VimaiApp {
                 let mut spans = vec![Span::styled(
                     role_tag,
                     Style::default()
-                        .fg(if high_contrast { Color::Yellow } else { Color::Cyan })
+                        .fg(if theme.high_contrast { theme.fg_focus } else { theme.fg_accent })
                         .add_modifier(Modifier::BOLD),
                 )];
                 spans.extend(label.spans);
@@ -288,20 +306,12 @@ impl VimaiApp {
 
             let pane_block = Block::default()
                 .borders(border_kind)
-                .border_type(if is_focused { focused_border_type } else { BorderType::Plain })
+                .border_type(theme.panel_border_type(is_focused))
                 .title(label)
                 .border_style(if is_focused {
-                    if high_contrast {
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(Color::Green)
-                    }
+                    Style::default().fg(theme.fg_focus_pane).add_modifier(Modifier::BOLD)
                 } else {
-                    if high_contrast {
-                        Style::default().fg(Color::White)
-                    } else {
-                        Style::default().fg(Color::DarkGray)
-                    }
+                    Style::default().fg(theme.fg_border)
                 });
 
             let inner = pane_block.inner(area);
@@ -371,231 +381,306 @@ impl VimaiApp {
             }
         }
 
-        // 3b. WCAG 4.1.3 Live Status / Alert Region (when Accessibility / Screen-Reader mode active)
+        // 3b. Live Status / Notification / WCAG 4.1.3 Alert Region
         if let (Some(l_area), Some(ref msg)) = (live_area, &self.status_message) {
             let live_line = self.build_live_region_line(msg);
-            let live_bg = if high_contrast { Color::Black } else { Color::Rgb(20, 24, 34) };
-            let live_p = Paragraph::new(live_line).style(Style::default().bg(live_bg).fg(Color::White));
+            let live_bg = if crate::ui::is_alert_message(msg) {
+                theme.bg_live_alert
+            } else {
+                theme.bg_live_info
+            };
+            let live_p = Paragraph::new(live_line).style(Style::default().bg(live_bg).fg(theme.fg_primary));
             f.render_widget(live_p, l_area);
         }
 
         // 4. Render Status Bar (always show status bar shortcuts)
         let status_line = Self::build_status_bar_line(&self.config);
-        let status_style = if high_contrast {
-            Style::default().bg(Color::Black).fg(Color::White)
-        } else {
-            Style::default()
-                .bg(Color::Rgb(0, 85, 170))
-                .fg(Color::Rgb(255, 255, 255))
-        };
+        let status_style = Style::default()
+            .bg(theme.bg_status_bar)
+            .fg(theme.fg_primary);
         let status_p = Paragraph::new(status_line).style(status_style);
         f.render_widget(status_p, status_area);
 
-        let modal_border_type = if self.config.accessibility.enabled || high_contrast {
-            BorderType::Double
-        } else {
-            BorderType::Plain
-        };
-        let modal_hint_fg = if high_contrast { Color::White } else { Color::DarkGray };
-        let modal_info_fg = if high_contrast { Color::Yellow } else { Color::Cyan };
-        let modal_sel_fg = if high_contrast { Color::Yellow } else { Color::Green };
+        let modal_hint_fg = theme.fg_muted;
+        let modal_info_fg = if theme.high_contrast { theme.fg_focus } else { theme.fg_accent };
+        let modal_sel_fg = if theme.high_contrast { theme.fg_focus } else { theme.fg_success };
 
-        // 5. Render Help Overlay if visible
+        // 5. Render Help Overlay if visible (scrollable, styled, keyboard-contained modal)
         if self.help_visible {
-            let help_rect = centered_rect(60, 24, size);
-            let help_lines = Self::build_shortcut_help_lines(&self.config);
-            let help_title = self.with_a11y_role("DIALOG", "Shortcuts Help (Esc / Alt+m to close)");
-            let help_block = Block::default()
-                .borders(border_kind)
-                .border_type(modal_border_type)
-                .title(help_title)
-                .border_style(Style::default().fg(modal_info_fg).add_modifier(Modifier::BOLD))
-                .style(Style::default().bg(Color::Black).fg(Color::White));
-            let help_p = Paragraph::new(
-                help_lines
-                    .into_iter()
-                    .map(Line::from)
-                    .collect::<Vec<Line>>(),
-            )
-            .block(help_block);
+            let help_rect = centered_rect(68, 26, size);
+            let raw_lines = Self::build_shortcut_help_lines(&self.config);
+            let total_lines = raw_lines.len();
+            let visible_height = help_rect.height.saturating_sub(2) as usize;
+            self.help_visible_height.set(visible_height.max(1));
+            let max_scroll = total_lines.saturating_sub(visible_height);
+            let offset = self.help_scroll_offset.min(max_scroll);
+
+            let display_lines: Vec<Line> = raw_lines
+                .into_iter()
+                .skip(offset)
+                .take(visible_height)
+                .map(|l| {
+                    if l.starts_with("Shortcuts Reference")
+                        || l.starts_with("Explorer only:")
+                        || l.starts_with("Accessibility")
+                    {
+                        Line::from(Span::styled(
+                            l,
+                            Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD),
+                        ))
+                    } else if l.chars().all(|c| c == '─' || c == '-') && !l.is_empty() {
+                        Line::from(Span::styled(
+                            theme.separator_char().to_string().repeat(l.chars().count()),
+                            Style::default().fg(theme.fg_border),
+                        ))
+                    } else if let Some((key_part, desc_part)) = l.split_once(':') {
+                        Line::from(vec![
+                            Span::styled(
+                                key_part.to_string(),
+                                Style::default().fg(modal_info_fg).add_modifier(Modifier::BOLD),
+                            ),
+                            Span::styled(":", Style::default().fg(theme.fg_muted)),
+                            Span::styled(desc_part.to_string(), Style::default().fg(theme.fg_primary)),
+                        ])
+                    } else {
+                        Line::from(Span::styled(l, Style::default().fg(theme.fg_muted)))
+                    }
+                })
+                .collect();
+
+            let help_title = self.with_a11y_role("DIALOG", "Shortcuts Help (↑/↓ Scroll, Esc / Alt+m Close)");
+            let mut help_block = self.build_modal_block(help_title, modal_info_fg, &theme);
+            if total_lines > visible_height {
+                let scroll_info = format!(
+                    " [{}-{}/{}] ",
+                    offset + 1,
+                    (offset + visible_height).min(total_lines),
+                    total_lines
+                );
+                help_block = help_block.title_top(
+                    Line::from(Span::styled(
+                        scroll_info,
+                        Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD),
+                    ))
+                    .alignment(ratatui::layout::Alignment::Right),
+                );
+            }
+            let help_p = Paragraph::new(display_lines).block(help_block);
             f.render_widget(Clear, help_rect);
             f.render_widget(help_p, help_rect);
         }
 
         // 6. Render Open Folder Popup if visible
         if self.open_folder_popup.is_visible {
-            let popup_rect = centered_rect(70, 16, size);
-            let total_sugg = self.open_folder_popup.suggestions.len();
+            let popup_rect = centered_rect(72, 16, size);
+            let filtered = self.filtered_folder_suggestions();
+            let total_sugg = filtered.len();
+            let max_visible = popup_rect.height.saturating_sub(7).max(1) as usize;
+            let scroll = compute_scroll_window(self.open_folder_popup.selected_index, total_sugg, max_visible);
+
             let mut popup_lines = vec![
+                Line::from(vec![Span::styled(
+                    " Enter folder path to open in a new window: ",
+                    Style::default().fg(theme.fg_primary).add_modifier(Modifier::BOLD),
+                )]),
                 Line::from(vec![
-                    Span::styled(
-                        " Enter folder path to open in a new window: ",
-                        Style::default().add_modifier(Modifier::BOLD),
-                    ),
-                ]),
-                Line::from(vec![
-                    Span::raw(" > "),
+                    Span::styled(" > ", Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)),
                     Span::styled(
                         &self.open_folder_popup.input,
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                        Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled("_", Style::default().fg(if high_contrast { Color::White } else { Color::Gray })),
+                    Span::styled("_", Style::default().fg(theme.fg_accent)),
                 ]),
                 Line::from(""),
                 Line::from(Span::styled(
-                    format!(" Suggestions ({} available, Up/Down/PgUp/PgDn/Home/End, Tab to select):", total_sugg),
+                    if total_sugg > max_visible {
+                        format!(
+                            " Suggestions ({}-{} of {}, ↑/↓/PgUp/PgDn/Home/End, Tab complete):",
+                            scroll + 1,
+                            (scroll + max_visible).min(total_sugg),
+                            total_sugg
+                        )
+                    } else {
+                        format!(" Suggestions ({} available, ↑/↓/Home/End, Tab complete):", total_sugg)
+                    },
                     Style::default().fg(modal_info_fg),
                 )),
             ];
 
-            for (idx, suggestion) in self.open_folder_popup.suggestions.iter().take(8).enumerate() {
-                let is_selected = idx == self.open_folder_popup.selected_index;
-                let marker = if is_selected { "> " } else { "  " };
-                let pos_tag = if is_selected && self.config.accessibility.uses_roles() {
-                    format!(" [OPTION {}/{} SELECTED]", idx + 1, total_sugg)
-                } else {
-                    String::new()
-                };
-                let style = if is_selected {
-                    Style::default().fg(modal_sel_fg).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(Color::White)
-                };
-                popup_lines.push(Line::from(vec![
-                    Span::raw(marker),
-                    Span::styled(format!("📁 {}{}", suggestion.display(), pos_tag), style),
-                ]));
+            if filtered.is_empty() {
+                popup_lines.push(Line::from(Span::styled(
+                    "   No matching folders — press Enter to create/open typed path",
+                    Style::default().fg(modal_hint_fg),
+                )));
+            } else {
+                for (idx, suggestion) in filtered.iter().enumerate().skip(scroll).take(max_visible) {
+                    let is_selected = idx == self.open_folder_popup.selected_index;
+                    let marker = if is_selected { "> " } else { "  " };
+                    let pos_tag = if is_selected && theme.uses_roles {
+                        format!(" [OPTION {}/{} SELECTED]", idx + 1, total_sugg)
+                    } else {
+                        String::new()
+                    };
+                    let icon = if theme.screen_reader { "" } else { "📁 " };
+                    let style = if is_selected {
+                        theme.selected_list_row_style()
+                    } else {
+                        Style::default().fg(theme.fg_primary)
+                    };
+                    popup_lines.push(Line::from(vec![
+                        Span::styled(marker, style),
+                        Span::styled(format!("{}{}{}", icon, suggestion.display(), pos_tag), style),
+                    ]));
+                }
             }
 
             popup_lines.push(Line::from(""));
             popup_lines.push(Line::from(Span::styled(
-                " [Enter: Open in New Window | Esc: Cancel | Tab: Complete]",
+                " [Enter: Open in New Window | Esc: Cancel | Tab: Complete | Ctrl+U: Clear]",
                 Style::default().fg(modal_hint_fg),
             )));
 
-            let popup_block = Block::default()
-                .borders(border_kind)
-                .border_type(modal_border_type)
-                .title(self.with_a11y_role("DIALOG", "Open Folder (New Window)"))
-                .border_style(Style::default().fg(modal_info_fg).add_modifier(Modifier::BOLD))
-                .style(Style::default().bg(Color::Black).fg(Color::White));
+            let popup_block = self.build_modal_block(
+                self.with_a11y_role("DIALOG", "Open Folder (New Window)"),
+                modal_info_fg,
+                &theme,
+            );
 
             let popup_p = Paragraph::new(popup_lines).block(popup_block);
             f.render_widget(Clear, popup_rect);
             f.render_widget(popup_p, popup_rect);
+            focused_cursor = Self::popup_input_cursor_pos(popup_rect, 1, &self.open_folder_popup.input);
         }
 
         // 6b. Render Open File Popup if visible
         if self.open_file_popup.is_visible {
-            let popup_rect = centered_rect(70, 16, size);
+            let popup_rect = centered_rect(72, 16, size);
             let filtered_suggestions = self.filtered_file_suggestions();
             let total_sugg = filtered_suggestions.len();
+            let max_visible = popup_rect.height.saturating_sub(7).max(1) as usize;
+            let scroll = compute_scroll_window(self.open_file_popup.selected_index, total_sugg, max_visible);
+
             let mut popup_lines = vec![
+                Line::from(vec![Span::styled(
+                    " Enter file path to open in editor: ",
+                    Style::default().fg(theme.fg_primary).add_modifier(Modifier::BOLD),
+                )]),
                 Line::from(vec![
-                    Span::styled(
-                        " Enter file path to open in editor: ",
-                        Style::default().add_modifier(Modifier::BOLD),
-                    ),
-                ]),
-                Line::from(vec![
-                    Span::raw(" > "),
+                    Span::styled(" > ", Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)),
                     Span::styled(
                         &self.open_file_popup.input,
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                        Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled("_", Style::default().fg(if high_contrast { Color::White } else { Color::Gray })),
+                    Span::styled("_", Style::default().fg(theme.fg_accent)),
                 ]),
                 Line::from(""),
                 Line::from(Span::styled(
-                    format!(" Suggestions ({} matched, Up/Down/PgUp/PgDn/Home/End, Tab to select):", total_sugg),
+                    if total_sugg > max_visible {
+                        format!(
+                            " Suggestions ({}-{} of {}, ↑/↓/PgUp/PgDn/Home/End, Tab complete):",
+                            scroll + 1,
+                            (scroll + max_visible).min(total_sugg),
+                            total_sugg
+                        )
+                    } else {
+                        format!(" Suggestions ({} matched, ↑/↓/Home/End, Tab complete):", total_sugg)
+                    },
                     Style::default().fg(modal_info_fg),
                 )),
             ];
 
-            for (idx, suggestion) in filtered_suggestions.iter().take(8).enumerate() {
-                let is_selected = idx == self.open_file_popup.selected_index;
-                let marker = if is_selected { "> " } else { "  " };
-                let pos_tag = if is_selected && self.config.accessibility.uses_roles() {
-                    format!(" [OPTION {}/{} SELECTED]", idx + 1, total_sugg)
-                } else {
-                    String::new()
-                };
-                let style = if is_selected {
-                    Style::default().fg(modal_sel_fg).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(Color::White)
-                };
-                popup_lines.push(Line::from(vec![
-                    Span::raw(marker),
-                    Span::styled(format!("📄 {}{}", suggestion.display(), pos_tag), style),
-                ]));
+            if filtered_suggestions.is_empty() {
+                popup_lines.push(Line::from(Span::styled(
+                    "   No matching files — press Enter to open typed path or Esc to cancel",
+                    Style::default().fg(modal_hint_fg),
+                )));
+            } else {
+                for (idx, suggestion) in filtered_suggestions.iter().enumerate().skip(scroll).take(max_visible) {
+                    let is_selected = idx == self.open_file_popup.selected_index;
+                    let marker = if is_selected { "> " } else { "  " };
+                    let pos_tag = if is_selected && theme.uses_roles {
+                        format!(" [OPTION {}/{} SELECTED]", idx + 1, total_sugg)
+                    } else {
+                        String::new()
+                    };
+                    let icon = if theme.screen_reader { "" } else { "📄 " };
+                    let style = if is_selected {
+                        theme.selected_list_row_style()
+                    } else {
+                        Style::default().fg(theme.fg_primary)
+                    };
+                    popup_lines.push(Line::from(vec![
+                        Span::styled(marker, style),
+                        Span::styled(format!("{}{}{}", icon, suggestion.display(), pos_tag), style),
+                    ]));
+                }
             }
 
             popup_lines.push(Line::from(""));
             popup_lines.push(Line::from(Span::styled(
-                " [Enter: Open in Editor | Esc: Cancel | Tab: Complete]",
+                " [Enter: Open in Editor | Esc: Cancel | Tab: Complete | Ctrl+U: Clear]",
                 Style::default().fg(modal_hint_fg),
             )));
 
-            let popup_block = Block::default()
-                .borders(border_kind)
-                .border_type(modal_border_type)
-                .title(self.with_a11y_role("DIALOG", "Open File"))
-                .border_style(Style::default().fg(modal_sel_fg).add_modifier(Modifier::BOLD))
-                .style(Style::default().bg(Color::Black).fg(Color::White));
+            let popup_block = self.build_modal_block(
+                self.with_a11y_role("DIALOG", "Open File"),
+                modal_sel_fg,
+                &theme,
+            );
 
             let popup_p = Paragraph::new(popup_lines).block(popup_block);
             f.render_widget(Clear, popup_rect);
             f.render_widget(popup_p, popup_rect);
+            focused_cursor = Self::popup_input_cursor_pos(popup_rect, 1, &self.open_file_popup.input);
         }
 
         // 7. Render Rename Popup if visible
         if self.rename_popup.is_visible {
-            let popup_rect = centered_rect(65, 10, size);
+            let popup_rect = centered_rect(66, 10, size);
             let title = if self.rename_popup.is_dir {
-                self.with_a11y_role("DIALOG", "Rename Folder")
+                self.with_a11y_role("DIALOG", "Rename Folder [DIR]")
             } else {
-                self.with_a11y_role("DIALOG", "Rename File")
+                self.with_a11y_role("DIALOG", "Rename File [FILE]")
             };
-            let popup_lines = vec![
-                Line::from(vec![
-                    Span::styled(
-                        format!(" Current path: {}", self.rename_popup.target_path.display()),
-                        Style::default().fg(modal_info_fg),
-                    ),
-                ]),
+            let is_empty_input = self.rename_popup.input.trim().is_empty();
+            let mut popup_lines = vec![
+                Line::from(vec![Span::styled(
+                    format!(" Current path: {}", self.rename_popup.target_path.display()),
+                    Style::default().fg(modal_info_fg),
+                )]),
                 Line::from(""),
+                Line::from(vec![Span::styled(
+                    " Enter new name: ",
+                    Style::default().fg(theme.fg_primary).add_modifier(Modifier::BOLD),
+                )]),
                 Line::from(vec![
-                    Span::styled(
-                        " Enter new name: ",
-                        Style::default().add_modifier(Modifier::BOLD),
-                    ),
-                ]),
-                Line::from(vec![
-                    Span::raw(" > "),
+                    Span::styled(" > ", Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)),
                     Span::styled(
                         &self.rename_popup.input,
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                        Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled("_", Style::default().fg(if high_contrast { Color::White } else { Color::Gray })),
+                    Span::styled("_", Style::default().fg(theme.fg_accent)),
                 ]),
                 Line::from(""),
-                Line::from(Span::styled(
-                    " [Enter: Rename | Esc: Cancel]",
-                    Style::default().fg(modal_hint_fg),
-                )),
             ];
+            if is_empty_input {
+                popup_lines.push(Line::from(Span::styled(
+                    " [!] Name cannot be empty • [Esc: Cancel]",
+                    Style::default().fg(theme.fg_danger).add_modifier(Modifier::BOLD),
+                )));
+            } else {
+                popup_lines.push(Line::from(Span::styled(
+                    " [Enter: Rename | Esc: Cancel | Ctrl+U: Clear]",
+                    Style::default().fg(modal_hint_fg),
+                )));
+            }
 
-            let popup_block = Block::default()
-                .borders(border_kind)
-                .border_type(modal_border_type)
-                .title(title)
-                .border_style(Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))
-                .style(Style::default().bg(Color::Black).fg(Color::White));
+            let popup_block = self.build_modal_block(title, theme.fg_focus, &theme);
 
             let popup_p = Paragraph::new(popup_lines).block(popup_block);
             f.render_widget(Clear, popup_rect);
             f.render_widget(popup_p, popup_rect);
+            focused_cursor = Self::popup_input_cursor_pos(popup_rect, 3, &self.rename_popup.input);
         }
 
         // 8. Render Accessibility & WCAG Help Popup if visible
@@ -604,7 +689,11 @@ impl VimaiApp {
             let lines = self.build_accessibility_help_lines();
             let total_lines = lines.len();
             let visible_height = help_rect.height.saturating_sub(2) as usize;
-            let offset = self.accessibility_help_popup.scroll_offset;
+            self.accessibility_help_visible_height.set(visible_height.max(1));
+            let offset = self
+                .accessibility_help_popup
+                .scroll_offset
+                .min(total_lines.saturating_sub(visible_height));
 
             let display_lines: Vec<Line> = lines
                 .iter()
@@ -612,39 +701,41 @@ impl VimaiApp {
                 .take(visible_height)
                 .map(|l| {
                     let style = if l.starts_with("===") || l.starts_with("KEYBOARD") {
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                        Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)
                     } else if l.starts_with("1. ") || l.starts_with("2. ") || l.starts_with("3. ") || l.starts_with("4. ") {
                         Style::default().fg(modal_info_fg).add_modifier(Modifier::BOLD)
                     } else if l.starts_with("Status:") {
                         Style::default().fg(modal_sel_fg).add_modifier(Modifier::BOLD)
                     } else if l.starts_with("Press Esc") {
-                        Style::default().fg(Color::Yellow)
+                        Style::default().fg(theme.fg_focus)
+                    } else if l.chars().all(|c| c == '─' || c == '-') && !l.is_empty() {
+                        Style::default().fg(theme.fg_border)
                     } else {
-                        Style::default().fg(Color::White)
+                        Style::default().fg(theme.fg_primary)
                     };
                     Line::from(Span::styled(l.clone(), style))
                 })
                 .collect();
 
-            let border_color = modal_info_fg;
+            let mut block = self.build_modal_block(
+                self.with_a11y_role("DIALOG", "Accessibility & WCAG Help (F1 / Esc)"),
+                modal_info_fg,
+                &theme,
+            );
 
-            let scroll_info = if total_lines > visible_height {
-                format!(" [{}-{}/{}] ", offset + 1, (offset + visible_height).min(total_lines), total_lines)
-            } else {
-                String::new()
-            };
-
-            let mut block = Block::default()
-                .borders(border_kind)
-                .border_type(modal_border_type)
-                .title(self.with_a11y_role("DIALOG", "Accessibility & WCAG Help (F1 / Esc)"))
-                .border_style(Style::default().fg(border_color).add_modifier(Modifier::BOLD))
-                .style(Style::default().bg(Color::Black).fg(Color::White));
-
-            if !scroll_info.is_empty() {
+            if total_lines > visible_height {
+                let scroll_info = format!(
+                    " [{}-{}/{}] ",
+                    offset + 1,
+                    (offset + visible_height).min(total_lines),
+                    total_lines
+                );
                 block = block.title_top(
-                    Line::from(Span::styled(scroll_info, Style::default().fg(Color::Yellow)))
-                        .alignment(ratatui::layout::Alignment::Right),
+                    Line::from(Span::styled(
+                        scroll_info,
+                        Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD),
+                    ))
+                    .alignment(ratatui::layout::Alignment::Right),
                 );
             }
 

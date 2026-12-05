@@ -194,9 +194,17 @@ impl SidebarPlugin for LayoutPlugin {
     }
 
     fn render_styled_lines(&self, width: u16) -> Vec<ratatui::text::Line<'static>> {
+        use ratatui::style::{Color, Modifier, Style};
+        use ratatui::text::{Line, Span};
+
         let lines = self.render_lines(width);
         let selected_act = self.selected;
         let map = self.row_to_action.lock().ok();
+        let accent = Color::Rgb(102, 217, 239);
+        let focus_fg = Color::Rgb(255, 213, 90);
+        let primary_fg = Color::Rgb(236, 241, 248);
+        let muted_fg = Color::Rgb(148, 160, 180);
+        let sel_bg = Color::Rgb(38, 66, 108);
         let mut styled = Vec::new();
 
         for (row_idx, line) in lines.into_iter().enumerate() {
@@ -206,19 +214,46 @@ impl SidebarPlugin for LayoutPlugin {
                 line.starts_with("> ")
             };
 
-            if is_selected_row {
-                styled.push(ratatui::text::Line::from(ratatui::text::Span::styled(
-                    line,
-                    ratatui::style::Style::default()
-                        .fg(ratatui::style::Color::Yellow)
-                        .add_modifier(ratatui::style::Modifier::BOLD),
-                )));
+            let row_bg = if is_selected_row { Some(sel_bg) } else { None };
+            let apply_bg = |s: Style| if let Some(b) = row_bg { s.bg(b) } else { s };
+            let mut spans = Vec::new();
+
+            let (body_part, shortcut_part) = if let Some(idx) = line.rfind("  [") {
+                (&line[..idx], Some(&line[idx..]))
+            } else if line.trim_start().starts_with('[') && line.trim_end().ends_with(']') {
+                ("", Some(line.as_str()))
             } else {
-                styled.push(ratatui::text::Line::from(ratatui::text::Span::styled(
-                    line,
-                    ratatui::style::Style::default().fg(ratatui::style::Color::White),
-                )));
+                (line.as_str(), None)
+            };
+
+            if !body_part.is_empty() {
+                if let Some(dot_pos) = body_part.find(". ") {
+                    let prefix_end = dot_pos + 2;
+                    let (marker_num, label) = body_part.split_at(prefix_end);
+                    spans.push(Span::styled(
+                        marker_num.to_string(),
+                        apply_bg(Style::default().fg(if is_selected_row { focus_fg } else { muted_fg }).add_modifier(Modifier::BOLD)),
+                    ));
+                    spans.push(Span::styled(
+                        label.to_string(),
+                        apply_bg(Style::default().fg(if is_selected_row { focus_fg } else { primary_fg }).add_modifier(if is_selected_row { Modifier::BOLD } else { Modifier::empty() })),
+                    ));
+                } else {
+                    spans.push(Span::styled(
+                        body_part.to_string(),
+                        apply_bg(Style::default().fg(if is_selected_row { focus_fg } else { primary_fg }).add_modifier(if is_selected_row { Modifier::BOLD } else { Modifier::empty() })),
+                    ));
+                }
             }
+
+            if let Some(sc) = shortcut_part {
+                spans.push(Span::styled(
+                    sc.to_string(),
+                    apply_bg(Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+                ));
+            }
+
+            styled.push(Line::from(spans));
         }
         styled
     }
@@ -252,6 +287,22 @@ impl SidebarPlugin for LayoutPlugin {
                 }
                 KeyCode::Down => {
                     self.selected = (self.selected + 1) % self.actions.len();
+                    return Vec::new();
+                }
+                KeyCode::Home => {
+                    self.selected = 0;
+                    return Vec::new();
+                }
+                KeyCode::End => {
+                    self.selected = self.actions.len().saturating_sub(1);
+                    return Vec::new();
+                }
+                KeyCode::PageUp => {
+                    self.selected = self.selected.saturating_sub(4);
+                    return Vec::new();
+                }
+                KeyCode::PageDown => {
+                    self.selected = (self.selected + 4).min(self.actions.len().saturating_sub(1));
                     return Vec::new();
                 }
                 KeyCode::Enter => {

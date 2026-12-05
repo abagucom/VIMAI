@@ -268,8 +268,7 @@ impl VimaiApp {
         let w = width as usize;
         let h = bar_height as usize;
 
-        let hc = self.config.accessibility.high_contrast;
-        let sr = self.config.accessibility.screen_reader_mode;
+        let theme = crate::ui::UiTheme::from_config(&self.config.accessibility);
         let selected_count = self.explorer_selected_files_count();
 
         let mut row_cells: Vec<Vec<(char, Style)>> = vec![vec![(' ', Style::default()); w]; h];
@@ -299,42 +298,36 @@ impl VimaiApp {
             0,
             "Explorer Bar: ",
             Style::default()
-                .fg(if hc { Color::Yellow } else { Color::LightCyan })
+                .fg(if theme.high_contrast { theme.fg_focus } else { theme.fg_accent })
                 .add_modifier(Modifier::BOLD),
         );
 
         for (bx, by, text, idx) in buttons {
             let style = match idx {
                 0 => Style::default()
-                    .fg(if hc { Color::White } else { Color::Cyan })
+                    .fg(if theme.high_contrast { theme.fg_primary } else { theme.fg_accent })
                     .add_modifier(Modifier::BOLD),
                 1 => Style::default()
                     .fg(if selected_count >= 2 {
-                        if hc { Color::Yellow } else { Color::Green }
-                    } else if hc {
-                        Color::White
+                        if theme.high_contrast { theme.fg_focus } else { theme.fg_success }
                     } else {
-                        Color::DarkGray
+                        theme.fg_muted
                     })
                     .add_modifier(Modifier::BOLD),
                 2 => Style::default()
                     .fg(if selected_count > 0 {
-                        if hc { Color::LightRed } else { Color::Red }
-                    } else if hc {
-                        Color::White
+                        theme.fg_danger
                     } else {
-                        Color::DarkGray
+                        theme.fg_muted
                     })
                     .add_modifier(Modifier::BOLD),
                 _ => Style::default()
                     .fg(if selected_count >= 2 {
-                        if hc { Color::Yellow } else { Color::LightGreen }
+                        if theme.high_contrast { theme.fg_focus } else { theme.fg_success }
                     } else if selected_count == 1 {
-                        Color::Yellow
-                    } else if hc {
-                        Color::White
+                        theme.fg_warning
                     } else {
-                        Color::DarkGray
+                        theme.fg_muted
                     })
                     .add_modifier(Modifier::BOLD),
             };
@@ -342,8 +335,8 @@ impl VimaiApp {
         }
 
         if (sep_y as usize) < h {
-            let sep_style = Style::default().fg(if hc { Color::White } else { Color::DarkGray });
-            let sep_ch = if sr { '-' } else { '─' };
+            let sep_style = Style::default().fg(theme.fg_border);
+            let sep_ch = theme.separator_char();
             for cell in &mut row_cells[sep_y as usize] {
                 *cell = (sep_ch, sep_style);
             }
@@ -380,35 +373,24 @@ impl VimaiApp {
     pub fn build_tab_bar_line<'a>(&self, pane_id: u32, is_focused: bool) -> Line<'a> {
         let (_active_idx, panes) = crate::layout::find_tab_group(&self.layout, pane_id)
             .unwrap_or((0, vec![pane_id]));
+        let theme = crate::ui::UiTheme::from_config(&self.config.accessibility);
 
         let mut spans = Vec::new();
         spans.push(Span::raw(" "));
 
-        if pane_id == PRIMARY_PANE_ID {
-            let active_bracket_style = if is_focused {
-                if self.config.accessibility.high_contrast {
-                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(Color::Green)
-                }
-            } else {
-                if self.config.accessibility.high_contrast {
-                    Style::default().fg(Color::White)
-                } else {
-                    Style::default().fg(Color::DarkGray)
-                }
-            };
-            let active_text_style = if is_focused {
-                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(Color::White).add_modifier(Modifier::BOLD)
-            };
-            let inactive_style = if self.config.accessibility.high_contrast {
-                Style::default().fg(Color::White)
-            } else {
-                Style::default().fg(Color::DarkGray)
-            };
+        let active_bracket_style = if is_focused {
+            Style::default().fg(theme.fg_focus_pane).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.fg_border)
+        };
+        let active_text_style = if is_focused {
+            Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.fg_primary).add_modifier(Modifier::BOLD)
+        };
+        let inactive_style = Style::default().fg(theme.fg_muted);
 
+        if pane_id == PRIMARY_PANE_ID {
             // Show only FLOW tab in flow mode; show both EDITOR and FLOW tabs otherwise
             let active_title = if self.flow_canvas_active {
                 "1: FLOW".to_string()
@@ -419,10 +401,10 @@ impl VimaiApp {
             spans.push(Span::styled("[", active_bracket_style));
             spans.push(Span::styled(format!("{}{}", prefix, active_title), active_text_style));
             if self.maximized_pane == Some(pane_id) {
-                spans.push(Span::styled(" [EXPANDED]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+                spans.push(Span::styled(" [EXPANDED]", Style::default().fg(theme.fg_accent).add_modifier(Modifier::BOLD)));
             }
             if is_focused && self.config.accessibility.screen_reader_mode {
-                spans.push(Span::styled(" [FOCUSED]", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
+                spans.push(Span::styled(" [FOCUSED]", Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)));
             }
             spans.push(Span::styled("] ", active_bracket_style));
 
@@ -430,7 +412,7 @@ impl VimaiApp {
                 spans.push(Span::styled("[2: FLOW] ", inactive_style));
             }
 
-            spans.push(Span::styled("[+]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+            spans.push(Span::styled("[+]", Style::default().fg(theme.fg_accent).add_modifier(Modifier::BOLD)));
             spans.push(Span::raw(" "));
 
             return Line::from(spans);
@@ -441,46 +423,23 @@ impl VimaiApp {
             let is_active_tab = p_id == pane_id;
 
             if is_active_tab {
-                let bracket_style = if is_focused {
-                    if self.config.accessibility.high_contrast {
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(Color::Green)
-                    }
-                } else {
-                    if self.config.accessibility.high_contrast {
-                        Style::default().fg(Color::White)
-                    } else {
-                        Style::default().fg(Color::DarkGray)
-                    }
-                };
-                let text_style = if is_focused {
-                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(Color::White).add_modifier(Modifier::BOLD)
-                };
                 let prefix = if is_focused { "* " } else { "" };
 
-                spans.push(Span::styled("[", bracket_style));
-                spans.push(Span::styled(format!("{}{}: {}", prefix, i + 1, name), text_style));
+                spans.push(Span::styled("[", active_bracket_style));
+                spans.push(Span::styled(format!("{}{}: {}", prefix, i + 1, name), active_text_style));
                 if self.maximized_pane == Some(pane_id) {
-                    spans.push(Span::styled(" [EXPANDED]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+                    spans.push(Span::styled(" [EXPANDED]", Style::default().fg(theme.fg_accent).add_modifier(Modifier::BOLD)));
                 }
                 if is_focused && self.config.accessibility.screen_reader_mode {
-                    spans.push(Span::styled(" [FOCUSED]", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
+                    spans.push(Span::styled(" [FOCUSED]", Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD)));
                 }
-                spans.push(Span::styled("] ", bracket_style));
+                spans.push(Span::styled("] ", active_bracket_style));
             } else {
-                let inactive_style = if self.config.accessibility.high_contrast {
-                    Style::default().fg(Color::White)
-                } else {
-                    Style::default().fg(Color::DarkGray)
-                };
                 spans.push(Span::styled(format!("[{}: {}] ", i + 1, name), inactive_style));
             }
         }
 
-        spans.push(Span::styled("[+]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+        spans.push(Span::styled("[+]", Style::default().fg(theme.fg_accent).add_modifier(Modifier::BOLD)));
         spans.push(Span::raw(" "));
 
         Line::from(spans)
@@ -509,14 +468,16 @@ impl VimaiApp {
     }
 
     pub fn build_live_region_line<'a>(&self, message: &str) -> Line<'a> {
-        let lower = message.to_lowercase();
-        let is_alert = lower.contains("failed")
-            || lower.contains("error")
-            || lower.contains("cannot")
-            || lower.contains("invalid")
-            || lower.contains("must ");
-        let tag = if is_alert { " [ALERT] " } else { " [STATUS] " };
-        let (tag_style, msg_style) = if self.config.accessibility.high_contrast {
+        let theme = crate::ui::UiTheme::from_config(&self.config.accessibility);
+        let is_alert = crate::ui::is_alert_message(message);
+        let tag = if is_alert {
+            " [ALERT] "
+        } else if theme.a11y_active || theme.screen_reader {
+            " [STATUS] "
+        } else {
+            " [INFO] "
+        };
+        let (tag_style, msg_style) = if theme.high_contrast {
             (
                 Style::default()
                     .bg(Color::Yellow)
@@ -530,18 +491,23 @@ impl VimaiApp {
         } else if is_alert {
             (
                 Style::default()
-                    .bg(Color::Red)
+                    .bg(Color::Rgb(190, 55, 78))
                     .fg(Color::White)
                     .add_modifier(Modifier::BOLD),
-                Style::default().bg(Color::Black).fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .bg(theme.bg_live_alert)
+                    .fg(theme.fg_warning)
+                    .add_modifier(Modifier::BOLD),
             )
         } else {
             (
                 Style::default()
-                    .bg(Color::Cyan)
+                    .bg(theme.fg_accent)
                     .fg(Color::Black)
                     .add_modifier(Modifier::BOLD),
-                Style::default().bg(Color::Black).fg(Color::White),
+                Style::default()
+                    .bg(theme.bg_live_info)
+                    .fg(theme.fg_primary),
             )
         };
         Line::from(vec![
@@ -551,6 +517,99 @@ impl VimaiApp {
         ])
     }
 
+    /// Builds navigation bar spans and per-plugin `(start_col, end_col)` hit ranges inside `inner_width`.
+    fn build_sidebar_nav_layout(
+        plugins: &[String],
+        active: &str,
+        width: u16,
+        is_focused: bool,
+        a11y: &crate::config::AccessibilityConfig,
+    ) -> (Line<'static>, Vec<(usize, usize)>) {
+        let theme = crate::ui::UiTheme::from_config(a11y);
+        let inner_width = width.saturating_sub(2) as usize;
+        let num = plugins.len().max(1);
+        let non_color_focus = is_focused && (a11y.enabled || theme.high_contrast || a11y.screen_reader_mode);
+        let compact = inner_width < num * 4;
+
+        let mut spans = Vec::new();
+        let mut bounds = Vec::with_capacity(plugins.len());
+        let mut col = 0usize;
+
+        if compact {
+            let active_overhead = if non_color_focus { 3 } else { 2 };
+            let icons_width: usize = plugins
+                .iter()
+                .map(|p| unicode_width::UnicodeWidthStr::width(Self::resolve_sidebar_nav_icon(p)).max(1))
+                .sum();
+            let can_pad = inner_width >= icons_width + active_overhead + num.saturating_sub(1);
+
+            for (idx, plugin) in plugins.iter().enumerate() {
+                let icon = Self::resolve_sidebar_nav_icon(plugin);
+                let icon_w = unicode_width::UnicodeWidthStr::width(icon).max(1);
+                let is_active = plugin == active;
+                let start = col;
+                if is_active {
+                    let bracket_style = Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD);
+                    let icon_style = if theme.high_contrast {
+                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(theme.fg_focus).bg(theme.bg_selection).add_modifier(Modifier::BOLD)
+                    };
+                    let left = if non_color_focus { "[*" } else { "[" };
+                    spans.push(Span::styled(left, bracket_style));
+                    spans.push(Span::styled(icon.to_string(), icon_style));
+                    spans.push(Span::styled("]", bracket_style));
+                    col += left.len() + icon_w + 1;
+                } else {
+                    let icon_style = Style::default().fg(theme.fg_muted);
+                    spans.push(Span::styled(icon.to_string(), icon_style));
+                    col += icon_w;
+                }
+                if can_pad && idx + 1 < plugins.len() {
+                    spans.push(Span::raw(" "));
+                    col += 1;
+                }
+                bounds.push((start, col.max(start + 1)));
+            }
+            return (Line::from(spans), bounds);
+        }
+
+        let slot_width = (inner_width / num).max(4);
+        for plugin in plugins {
+            let icon = Self::resolve_sidebar_nav_icon(plugin);
+            let icon_w = unicode_width::UnicodeWidthStr::width(icon).max(1);
+            let is_active = plugin == active;
+            let start = col;
+            let used = if is_active {
+                let bracket_style = Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD);
+                let icon_style = if theme.high_contrast {
+                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(theme.fg_focus).bg(theme.bg_selection).add_modifier(Modifier::BOLD)
+                };
+                let left = if non_color_focus && slot_width >= icon_w + 3 { "[*" } else { "[" };
+                spans.push(Span::styled(left, bracket_style));
+                spans.push(Span::styled(icon.to_string(), icon_style));
+                spans.push(Span::styled("]", bracket_style));
+                left.len() + icon_w + 1
+            } else {
+                let icon_style = Style::default().fg(theme.fg_muted);
+                spans.push(Span::raw(" "));
+                spans.push(Span::styled(icon.to_string(), icon_style));
+                spans.push(Span::raw(" "));
+                icon_w + 2
+            };
+            let pad = slot_width.saturating_sub(used);
+            if pad > 0 {
+                spans.push(Span::raw(" ".repeat(pad)));
+            }
+            col += used + pad;
+            bounds.push((start, col.max(start + 1)));
+        }
+
+        (Line::from(spans), bounds)
+    }
+
     pub fn build_sidebar_navigation_spans_with_a11y(
         plugins: &[String],
         active: &str,
@@ -558,52 +617,26 @@ impl VimaiApp {
         is_focused: bool,
         a11y: &crate::config::AccessibilityConfig,
     ) -> Line<'static> {
-        let inner_width = width.saturating_sub(2) as usize;
-        let num = plugins.len().max(1);
-        let slot_width = (inner_width / num).max(3);
-        let hc = a11y.high_contrast;
-        let non_color_focus = is_focused && (a11y.enabled || hc || a11y.screen_reader_mode);
+        Self::build_sidebar_nav_layout(plugins, active, width, is_focused, a11y).0
+    }
 
-        let mut spans = Vec::new();
-        for plugin in plugins {
-            let icon = Self::resolve_sidebar_nav_icon(plugin);
-            let is_active = plugin == active;
-            if is_active {
-                let bracket_style = Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD);
-                let icon_style = Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD);
-                let left = if non_color_focus { "[*" } else { "[" };
-                if slot_width >= 4 {
-                    spans.push(Span::styled(left, bracket_style));
-                    spans.push(Span::styled(icon.to_string(), icon_style));
-                    spans.push(Span::styled("]", bracket_style));
-                } else {
-                    spans.push(Span::styled(if non_color_focus { "*" } else { ">" }, bracket_style));
-                    spans.push(Span::styled(icon.to_string(), icon_style));
-                }
-            } else {
-                let icon_style = if hc {
-                    Style::default().fg(Color::White)
-                } else {
-                    Style::default().fg(Color::DarkGray)
-                };
-                if slot_width >= 4 {
-                    spans.push(Span::raw(" "));
-                    spans.push(Span::styled(icon.to_string(), icon_style));
-                    spans.push(Span::raw(" "));
-                } else {
-                    spans.push(Span::raw(" "));
-                    spans.push(Span::styled(icon.to_string(), icon_style));
-                }
-            }
-            if slot_width > 4 {
-                let used = if is_active && non_color_focus { 5 } else { 4 };
-                if slot_width > used {
-                    spans.push(Span::raw(" ".repeat(slot_width - used)));
-                }
-            }
+    /// Maps an `icons_area`-relative column offset to the clicked plugin index.
+    pub fn sidebar_nav_hit_index(
+        plugins: &[String],
+        active: &str,
+        width: u16,
+        is_focused: bool,
+        a11y: &crate::config::AccessibilityConfig,
+        col_offset: usize,
+    ) -> Option<usize> {
+        if plugins.is_empty() {
+            return None;
         }
-
-        Line::from(spans)
+        let (_, bounds) = Self::build_sidebar_nav_layout(plugins, active, width, is_focused, a11y);
+        bounds
+            .iter()
+            .position(|&(start, end)| col_offset >= start && col_offset < end)
+            .or_else(|| Some(plugins.len() - 1))
     }
 
     pub fn build_sidebar_navigation_spans(
@@ -659,6 +692,12 @@ impl VimaiApp {
             "  ctrl+k ctrl+o   : open folder in new window".to_string(),
             "  ctrl+n          : new tab in editor".to_string(),
             "  ctrl+s          : save file in editor".to_string(),
+            "".to_string(),
+            "Accessibility (WCAG 2.1/2.2):".to_string(),
+            format!("  F1 / {}+?        : accessibility & WCAG help guide", base),
+            format!("  {}+f1 / {}+f2    : toggle a11y / high contrast", base, base),
+            format!("  {}+f3 / {}+f4    : toggle screen reader / reduced motion", base, base),
+            "  F6              : skip to main content / cycle landmarks".to_string(),
             "".to_string(),
             "Explorer only:".to_string(),
             "  Space / Shift+Up/Down : select/deselect multiple files".to_string(),
@@ -748,7 +787,8 @@ impl VimaiApp {
     }
 
     pub fn build_status_bar_line<'a>(config: &Config) -> Line<'a> {
-        let (badge_style, label_style, key_style, sep_style) = if config.accessibility.high_contrast {
+        let theme = crate::ui::UiTheme::from_config(&config.accessibility);
+        let (badge_style, label_style, key_style, sep_style) = if theme.high_contrast {
             (
                 Style::default().bg(Color::Black).fg(Color::Yellow).add_modifier(Modifier::BOLD),
                 Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
@@ -757,10 +797,10 @@ impl VimaiApp {
             )
         } else {
             (
-                Style::default().bg(Color::Rgb(0, 61, 122)).fg(Color::Rgb(255, 255, 255)).add_modifier(Modifier::BOLD),
-                Style::default().fg(Color::Rgb(255, 255, 255)).add_modifier(Modifier::BOLD),
-                Style::default().fg(Color::Rgb(255, 235, 59)).add_modifier(Modifier::BOLD),
-                Style::default().fg(Color::Rgb(140, 195, 255)),
+                Style::default().bg(theme.bg_status_badge).fg(theme.fg_primary).add_modifier(Modifier::BOLD),
+                Style::default().fg(theme.fg_primary).add_modifier(Modifier::BOLD),
+                Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD),
+                Style::default().fg(theme.fg_sep),
             )
         };
 

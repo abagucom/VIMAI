@@ -56,6 +56,21 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!(
+            "VIMAI v1.0.0 - AI-Enhanced Terminal Multiplexer & Editor\n\n\
+             FLAGS:\n  \
+             --accessible, --a11y           Enable accessibility roles & live status region\n  \
+             --high-contrast, --hc          Enable WCAG AAA (>= 7:1) high-contrast palette\n  \
+             --screen-reader, --sr          Enable screen-reader plain headers & landmarks\n  \
+             --reduced-motion, --rm         Pause animated flow pulses\n  \
+             --help-accessibility, --a11y-help  Print full accessibility & WCAG guide\n  \
+             -v, --version                  Print version\n  \
+             -h, --help                     Print this help"
+        );
+        return Ok(());
+    }
+
     if args.iter().any(|a| a == "--help-accessibility" || a == "--a11y-help") {
         let app = VimaiApp::new(&cwd)?;
         for line in app.build_accessibility_help_lines() {
@@ -180,8 +195,34 @@ fn run_app(
                     app.handle_key_event(key.code, key.modifiers);
                 }
                 Event::Mouse(mouse) => {
+                    let modal_open = app.help_visible
+                        || app.open_folder_popup.is_visible
+                        || app.open_file_popup.is_visible
+                        || app.rename_popup.is_visible
+                        || app.accessibility_help_popup.is_visible;
+                    if modal_open {
+                        match mouse.kind {
+                            MouseEventKind::ScrollDown => {
+                                if app.accessibility_help_popup.is_visible {
+                                    app.scroll_accessibility_help(2);
+                                } else if app.help_visible {
+                                    app.scroll_shortcut_help(2);
+                                }
+                            }
+                            MouseEventKind::ScrollUp => {
+                                if app.accessibility_help_popup.is_visible {
+                                    app.scroll_accessibility_help(-2);
+                                } else if app.help_visible {
+                                    app.scroll_shortcut_help(-2);
+                                }
+                            }
+                            _ => {}
+                        }
+                        continue;
+                    }
+
                     let term_size = terminal.size()?;
-                    let body_height = VimaiApp::layout_height(term_size.height);
+                    let body_height = app.effective_body_height(term_size.height);
                     let body_area = ratatui::layout::Rect::new(0, 0, term_size.width, body_height);
                     let (icons_area, nav_area, panes_area) =
                         app.compute_current_body_layout(body_area);
@@ -189,21 +230,39 @@ fn run_app(
                     let content_width = nav_area.width.saturating_sub(2);
                     let inner_height = nav_area.height.saturating_sub(2) as usize;
                     let max_scroll = app.get_sidebar_max_scroll(content_width, inner_height);
+                    let a11y_borders = vimai::ui::UiTheme::from_config(&app.config.accessibility).borders();
 
                     match mouse.kind {
                         MouseEventKind::Down(MouseButton::Left) => {
                             if contains_point(icons_area, mouse.column, mouse.row) {
+                                let was_icons_focused = app.focused == "sidebarNav" || app.focused == "0";
                                 app.focused = "sidebarNav".to_string();
                                 let ids = app.sidebar_host.get_all_plugin_ids();
-                                let inner_width = icons_area.width.saturating_sub(2) as usize;
-                                let num = ids.len().max(1);
-                                let slot_width = (inner_width / num).max(3);
+                                let active_id = app.sidebar_host.get_active_view_id().to_string();
                                 let col_offset = mouse.column.saturating_sub(icons_area.x + 1) as usize;
-                                let plugin_idx = (col_offset / slot_width).min(ids.len().saturating_sub(1));
-                                if let Some(id) = ids.get(plugin_idx) {
-                                    let cmds = app.sidebar_host.activate_view(id);
-                                    for c in cmds {
-                                        app.apply_sidebar_command(c);
+                                if let Some(plugin_idx) = VimaiApp::sidebar_nav_hit_index(
+                                    &ids,
+                                    &active_id,
+                                    icons_area.width,
+                                    was_icons_focused,
+                                    &app.config.accessibility,
+                                    col_offset,
+                                ) {
+                                    if let Some(id) = ids.get(plugin_idx) {
+                                        let cmds = app.sidebar_host.activate_view(id);
+                                        for c in cmds {
+                                            app.apply_sidebar_command(c);
+                                        }
+                                        if app.config.accessibility.screen_reader_mode
+                                            || app.config.accessibility.enabled
+                                        {
+                                            app.announce_polite(&format!(
+                                                "View {} of {}: {}",
+                                                plugin_idx + 1,
+                                                ids.len(),
+                                                id
+                                            ));
+                                        }
                                     }
                                 }
                             } else if contains_point(nav_area, mouse.column, mouse.row) {
@@ -266,7 +325,7 @@ fn run_app(
                                         } else if contains_point(*p1_rect, mouse.column, mouse.row) {
                                             app.focused = PRIMARY_PANE_ID.to_string();
                                             let inner = ratatui::widgets::Block::default()
-                                                .borders(ratatui::widgets::Borders::ALL)
+                                                .borders(a11y_borders)
                                                 .inner(*p1_rect);
                                             let action = app.active_flow_canvas_mut().handle_mouse_down(mouse.column, mouse.row, inner);
                                             match action {
@@ -318,7 +377,7 @@ fn run_app(
                                 }
                                 if let Some((_, p1_rect)) = pane_rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID) {
                                     let inner = ratatui::widgets::Block::default()
-                                        .borders(ratatui::widgets::Borders::ALL)
+                                        .borders(a11y_borders)
                                         .inner(*p1_rect);
                                     app.active_flow_canvas_mut().handle_mouse_drag(mouse.column, mouse.row, inner);
                                 }
@@ -355,7 +414,7 @@ fn run_app(
                                 }
                                 if let Some((_, p1_rect)) = pane_rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID) {
                                     let inner = ratatui::widgets::Block::default()
-                                        .borders(ratatui::widgets::Borders::ALL)
+                                        .borders(a11y_borders)
                                         .inner(*p1_rect);
                                     let action = app.active_flow_canvas_mut().handle_mouse_up(mouse.column, mouse.row, inner);
                                     if let CanvasAction::StatusMessage(msg) = action {

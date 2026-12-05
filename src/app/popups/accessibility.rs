@@ -25,7 +25,8 @@ impl VimaiApp {
 
     pub fn scroll_accessibility_help(&mut self, delta: i32) {
         let lines_count = self.build_accessibility_help_lines().len();
-        let max_scroll = lines_count.saturating_sub(15);
+        let visible_h = self.accessibility_help_visible_height.get().max(1);
+        let max_scroll = lines_count.saturating_sub(visible_h);
         if delta < 0 {
             self.accessibility_help_popup.scroll_offset = self
                 .accessibility_help_popup
@@ -34,6 +35,20 @@ impl VimaiApp {
         } else {
             self.accessibility_help_popup.scroll_offset =
                 (self.accessibility_help_popup.scroll_offset + delta as usize).min(max_scroll);
+        }
+    }
+
+    pub fn scroll_shortcut_help(&mut self, delta: i32) {
+        let lines_count = Self::build_shortcut_help_lines(&self.config).len();
+        let visible_h = self.help_visible_height.get().max(1);
+        let max_scroll = lines_count.saturating_sub(visible_h);
+        if delta < 0 {
+            self.help_scroll_offset = self
+                .help_scroll_offset
+                .saturating_sub((-delta) as usize);
+        } else {
+            self.help_scroll_offset =
+                (self.help_scroll_offset + delta as usize).min(max_scroll);
         }
     }
 
@@ -69,7 +84,7 @@ impl VimaiApp {
             "    instantly dismissible with Escape.".to_string(),
             "  • Bypass Blocks (WCAG 2.4.1): Press F6 to jump directly to Main Content / landmarks.".to_string(),
             "  • Visible Focus (WCAG 2.4.7) & Focus Appearance (2.4.11): Active pane has thick high-visibility border.".to_string(),
-            "  • Reduced Motion (WCAG 2.2.2 / 2.3.3): Pause animated flow pulses via Alt+F4.".to_string(),
+            format!("  • Reduced Motion (WCAG 2.2.2 / 2.3.3): Pause animated flow pulses via {}+f4.", base),
             "  • No Time Limits (WCAG 2.2.1): Messages and popups never auto-expire without input.".to_string(),
             "".to_string(),
             "3. UNDERSTANDABLE (WCAG Principle 3):".to_string(),
@@ -93,6 +108,8 @@ impl VimaiApp {
             format!("  Ctrl+W / {}+w      : Close Active Pane", base),
             format!("  {}+v / {}+h        : Split Pane Vertically / Horizontally", base, base),
             format!("  {}+t               : New Tab in Editor", base),
+            format!("  {}+z               : Expand / Collapse Focused Pane or Sidebar", base),
+            format!("  {}+m               : Toggle Shortcuts Reference Guide", base),
             format!("  {}+] / {}+[        : Next / Previous Tab in Editor", base, base),
             "  Ctrl+O             : Open File Modal".to_string(),
             "  Ctrl+K Ctrl+O      : Open Folder Modal (Two-Key Chord)".to_string(),

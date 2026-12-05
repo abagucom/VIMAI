@@ -1014,41 +1014,50 @@ impl SidebarPlugin for AiCoderPlugin {
         let max_w = if width > 2 { width as usize } else { 40 };
         self.last_render_width.store(max_w as u16, std::sync::atomic::Ordering::Relaxed);
         let sep = "─".repeat(max_w.min(50));
+        let accent = Color::Rgb(102, 217, 239);
+        let focus_fg = Color::Rgb(255, 213, 90);
+        let primary_fg = Color::Rgb(236, 241, 248);
+        let muted_fg = Color::Rgb(148, 160, 180);
+        let border_fg = Color::Rgb(92, 106, 132);
+        let success_fg = Color::Rgb(102, 217, 142);
+        let sel_bg = Color::Rgb(38, 66, 108);
 
         let mut lines = Vec::new();
         lines.push(Line::from(vec![
-            Span::styled("🤖 AI Coder ", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-            Span::styled(format!("({})", self.client.model), Style::default().fg(Color::DarkGray)),
+            Span::styled("🤖 AI Coder ", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+            Span::styled(format!("({})", self.client.model), Style::default().fg(muted_fg)),
         ]));
         let status_str = format!("Status: {}", self.status);
         for s_line in wrap_text_line(&status_str, max_w) {
             lines.push(Line::from(vec![
-                Span::styled(s_line, Style::default().fg(Color::Green)),
+                Span::styled(s_line, Style::default().fg(success_fg)),
             ]));
         }
         lines.push(Line::from(Span::styled(
             sep.clone(),
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(border_fg),
         )));
 
         let flow_arrow = if self.custom_flow_workflow.is_expanded { "▾ " } else { "▸ " };
         let is_flow_active = self.active_section == AiCoderSection::AddFlow;
         let is_flow_cursor = self.selected == 0;
         let flow_marker = if is_flow_cursor { "> " } else { "  " };
-        let flow_marker_style = if is_flow_active {
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+        let flow_bg = if is_flow_cursor { Some(sel_bg) } else { None };
+        let apply_flow_bg = |s: Style| if let Some(b) = flow_bg { s.bg(b) } else { s };
+        let flow_marker_style = apply_flow_bg(if is_flow_active {
+            Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)
         } else if is_flow_cursor {
-            Style::default().fg(Color::Cyan)
+            Style::default().fg(accent).add_modifier(Modifier::BOLD)
         } else {
             Style::default()
-        };
-        let flow_text_style = if is_flow_active {
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+        });
+        let flow_text_style = apply_flow_bg(if is_flow_active {
+            Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)
         } else if is_flow_cursor {
-            Style::default().fg(Color::Cyan)
+            Style::default().fg(accent).add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(Color::White)
-        };
+            Style::default().fg(primary_fg)
+        });
         let flow_active_marker = if is_flow_active { "*" } else { "" };
         lines.push(Line::from(vec![
             Span::styled(flow_marker, flow_marker_style),
@@ -1058,16 +1067,18 @@ impl SidebarPlugin for AiCoderPlugin {
         if self.custom_flow_workflow.is_expanded && !self.custom_flow_workflow.saved_flows.is_empty() {
             let is_new_flow_cursor = self.selected == 1;
             let new_flow_marker = if is_new_flow_cursor { "> " } else { "  " };
-            let new_flow_marker_style = if is_new_flow_cursor {
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            let nf_bg = if is_new_flow_cursor { Some(sel_bg) } else { None };
+            let apply_nf_bg = |s: Style| if let Some(b) = nf_bg { s.bg(b) } else { s };
+            let new_flow_marker_style = apply_nf_bg(if is_new_flow_cursor {
+                Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
-            };
-            let new_flow_text_style = if is_new_flow_cursor {
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            });
+            let new_flow_text_style = apply_nf_bg(if is_new_flow_cursor {
+                Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)
             } else {
-                Style::default().fg(Color::Cyan)
-            };
+                Style::default().fg(accent)
+            });
             lines.push(Line::from(vec![
                 Span::styled(new_flow_marker, new_flow_marker_style),
                 Span::styled("  [+ Flow]", new_flow_text_style),
@@ -1078,17 +1089,19 @@ impl SidebarPlugin for AiCoderPlugin {
                 let item_idx = flow_base + f_idx;
                 let is_cursor = self.selected == item_idx;
                 let marker = if is_cursor { "> " } else { "  " };
-                let marker_style = if is_cursor {
-                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+                let row_bg = if is_cursor { Some(sel_bg) } else { None };
+                let apply_bg = |s: Style| if let Some(b) = row_bg { s.bg(b) } else { s };
+                let marker_style = apply_bg(if is_cursor {
+                    Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)
                 } else {
                     Style::default()
-                };
+                });
 
                 let is_cur = self.custom_flow_workflow.current_flow_filename.as_deref() == Some(&flow.filename);
                 let (bullet, bullet_color, title_color) = if is_cur {
-                    ("●", Color::LightYellow, Color::White)
+                    ("●", focus_fg, primary_fg)
                 } else {
-                    ("○", Color::DarkGray, Color::Gray)
+                    ("○", muted_fg, muted_fg)
                 };
                 let card_desc = if flow.card_count == 1 { "1 card" } else { &format!("{} cards", flow.card_count) };
 
@@ -1096,23 +1109,23 @@ impl SidebarPlugin for AiCoderPlugin {
                     lines.push(Line::from(vec![
                         Span::styled(marker, marker_style),
                         Span::raw("    "),
-                        Span::styled("Rename Flow: ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-                        Span::styled(format!("[{}_]", self.flow_rename_input), Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
+                        Span::styled("Rename Flow: ", Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+                        Span::styled(format!("[{}_]", self.flow_rename_input), Style::default().fg(success_fg).add_modifier(Modifier::BOLD)),
                     ]));
                 } else {
                     let mut spans = vec![
                         Span::styled(marker, marker_style),
-                        Span::raw("    "),
-                        Span::styled(bullet, Style::default().fg(bullet_color).add_modifier(Modifier::BOLD)),
-                        Span::raw(" "),
+                        Span::styled("    ", apply_bg(Style::default())),
+                        Span::styled(bullet, apply_bg(Style::default().fg(bullet_color).add_modifier(Modifier::BOLD))),
+                        Span::styled(" ", apply_bg(Style::default())),
                         Span::styled(
                             flow.filename.clone(),
-                            Style::default().fg(if is_cursor { Color::Cyan } else { title_color }).add_modifier(if is_cur || is_cursor { Modifier::BOLD } else { Modifier::empty() }),
+                            apply_bg(Style::default().fg(if is_cursor { focus_fg } else { title_color }).add_modifier(if is_cur || is_cursor { Modifier::BOLD } else { Modifier::empty() })),
                         ),
-                        Span::styled(format!(" ({})", card_desc), Style::default().fg(Color::DarkGray)),
+                        Span::styled(format!(" ({})", card_desc), apply_bg(Style::default().fg(muted_fg))),
                     ];
                     if is_cur {
-                        spans.push(Span::styled(" [Active]", Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)));
+                        spans.push(Span::styled(" [Active]", apply_bg(Style::default().fg(success_fg).add_modifier(Modifier::BOLD))));
                     }
                     lines.push(Line::from(spans));
                 }
@@ -1120,8 +1133,8 @@ impl SidebarPlugin for AiCoderPlugin {
         } else if self.is_renaming_flow {
             lines.push(Line::from(vec![
                 Span::raw("    "),
-                Span::styled("Rename Flow: ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-                Span::styled(format!("[{}_]", self.flow_rename_input), Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
+                Span::styled("Rename Flow: ", Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+                Span::styled(format!("[{}_]", self.flow_rename_input), Style::default().fg(success_fg).add_modifier(Modifier::BOLD)),
             ]));
         }
 
@@ -1137,20 +1150,22 @@ impl SidebarPlugin for AiCoderPlugin {
             let is_cursor = self.selected == item_idx;
             let is_active = self.active_section == *section;
             let marker = if is_cursor { "> " } else { "  " };
-            let marker_style = if is_active {
-                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            let row_bg = if is_cursor { Some(sel_bg) } else { None };
+            let apply_bg = |s: Style| if let Some(b) = row_bg { s.bg(b) } else { s };
+            let marker_style = apply_bg(if is_active {
+                Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)
             } else if is_cursor {
-                Style::default().fg(Color::Cyan)
+                Style::default().fg(accent).add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
-            };
-            let text_style = if is_active {
-                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            });
+            let text_style = apply_bg(if is_active {
+                Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)
             } else if is_cursor {
-                Style::default().fg(Color::Cyan)
+                Style::default().fg(accent).add_modifier(Modifier::BOLD)
             } else {
-                Style::default().fg(Color::White)
-            };
+                Style::default().fg(primary_fg)
+            });
             let active_marker = if is_active { "*" } else { "" };
             lines.push(Line::from(vec![
                 Span::styled(marker, marker_style),
@@ -1160,19 +1175,19 @@ impl SidebarPlugin for AiCoderPlugin {
 
         lines.push(Line::from(Span::styled(
             sep.clone(),
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(border_fg),
         )));
 
         if self.active_section == AiCoderSection::Ask {
             lines.push(Line::from(Span::styled(
                 "Ask",
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                Style::default().fg(accent).add_modifier(Modifier::BOLD),
             )));
             if let Some(ref file) = self.active_file {
                 let file_label = format!("Target: {}", file.file_name().unwrap_or_default().to_string_lossy());
                 lines.push(Line::from(Span::styled(
                     file_label,
-                    Style::default().fg(Color::DarkGray),
+                    Style::default().fg(muted_fg),
                 )));
             }
 
@@ -1184,36 +1199,30 @@ impl SidebarPlugin for AiCoderPlugin {
 
             if !ask_turns.is_empty() {
                 for turn in &ask_turns {
-                    lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+                    lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(border_fg))));
                     let user_line = format!("> {}", turn.user_query);
                     for u_line in wrap_text_line(&user_line, max_w) {
                         lines.push(Line::from(Span::styled(
                             u_line,
-                            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                            Style::default().fg(accent).add_modifier(Modifier::BOLD),
                         )));
                     }
                     lines.push(Line::from(Span::raw("")));
                     let cleaned = clean_chat_response(&turn.assistant_response);
                     for r_line in cleaned.lines() {
-                        let style = if r_line.starts_with("```") {
-                            Style::default().fg(Color::DarkGray)
-                        } else if r_line.starts_with("### ") || r_line.starts_with("**") {
-                            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
-                        } else {
-                            Style::default().fg(Color::White)
-                        };
-                        for wrapped in wrap_text_line(r_line, max_w) {
+                        let (formatted, style) = crate::plugins::aicoder::add_feature::markdown::format_markdown_styled(r_line);
+                        for wrapped in wrap_text_line(&formatted, max_w) {
                             lines.push(Line::from(Span::styled(wrapped, style)));
                         }
                     }
                 }
             }
 
-            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(border_fg))));
             if self.ask_input.is_empty() && !self.is_editing_ask {
                 lines.push(Line::from(Span::styled(
                     "Ask a question...",
-                    Style::default().fg(Color::DarkGray),
+                    Style::default().fg(muted_fg),
                 )));
             } else {
                 let prompt_width = max_w.saturating_sub(2).max(10);
@@ -1317,22 +1326,16 @@ impl SidebarPlugin for AiCoderPlugin {
             if let Some(resp) = section_response {
                 lines.push(Line::from(Span::styled(
                     sep,
-                    Style::default().fg(Color::DarkGray),
+                    Style::default().fg(border_fg),
                 )));
                 lines.push(Line::from(Span::styled(
                     "Response:".to_string(),
-                    Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
+                    Style::default().fg(success_fg).add_modifier(Modifier::BOLD),
                 )));
 
                 for r_line in resp.lines() {
-                    let style = if r_line.starts_with("### ") || r_line.starts_with("**") {
-                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
-                    } else if r_line.starts_with("```") {
-                        Style::default().fg(Color::DarkGray)
-                    } else {
-                        Style::default().fg(Color::White)
-                    };
-                    for wrapped in wrap_text_line(r_line, max_w) {
+                    let (formatted, style) = crate::plugins::aicoder::add_feature::markdown::format_markdown_styled(r_line);
+                    for wrapped in wrap_text_line(&formatted, max_w) {
                         lines.push(Line::from(Span::styled(wrapped, style)));
                     }
                 }

@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     path::PathBuf,
 };
@@ -53,6 +53,9 @@ pub struct VimaiApp {
     pub sidebar_host: SidebarHost,
     pub session_manager: SessionManager,
     pub help_visible: bool,
+    pub help_scroll_offset: usize,
+    pub help_visible_height: Cell<usize>,
+    pub accessibility_help_visible_height: Cell<usize>,
     pub status_message: Option<String>,
     pub should_quit: bool,
     pub next_pane_id: u32,

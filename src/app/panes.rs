@@ -269,23 +269,42 @@ impl VimaiApp {
         }
 
         let mut current_offset = rect.x + 1;
+        if self.config.accessibility.uses_roles() {
+            let role_tag = if active_pane_id == PRIMARY_PANE_ID {
+                " [LANDMARK: Main]"
+            } else {
+                " [LANDMARK: Terminal]"
+            };
+            current_offset += unicode_width::UnicodeWidthStr::width(role_tag) as u16;
+        }
         current_offset += 1;
 
+        let is_focused = self.focused == active_pane_id.to_string();
+        let expanded_suffix = if self.maximized_pane == Some(active_pane_id) {
+            " [EXPANDED]"
+        } else {
+            ""
+        };
+        let focused_suffix = if is_focused && self.config.accessibility.screen_reader_mode {
+            " [FOCUSED]"
+        } else {
+            ""
+        };
+
         if active_pane_id == PRIMARY_PANE_ID {
-            let is_focused = self.focused == PRIMARY_PANE_ID.to_string();
             let prefix = if is_focused { "* " } else { "" };
 
             if self.flow_canvas_active {
-                let tab1_text = format!("[{}1: FLOW]", prefix);
-                let tab1_len = tab1_text.chars().count() as u16;
+                let tab1_text = format!("[{}1: FLOW{}{}]", prefix, expanded_suffix, focused_suffix);
+                let tab1_len = unicode_width::UnicodeWidthStr::width(tab1_text.as_str()) as u16;
                 if col >= current_offset && col < current_offset + tab1_len {
                     return Some(TabClickAction::SelectFlowCanvas);
                 }
                 current_offset += tab1_len + 1;
             } else {
                 let name1 = self.pane_tab_name(PRIMARY_PANE_ID);
-                let tab1_text = format!("[{}1: {}]", prefix, name1);
-                let tab1_len = tab1_text.chars().count() as u16;
+                let tab1_text = format!("[{}1: {}{}{}]", prefix, name1, expanded_suffix, focused_suffix);
+                let tab1_len = unicode_width::UnicodeWidthStr::width(tab1_text.as_str()) as u16;
 
                 if col >= current_offset && col < current_offset + tab1_len {
                     return Some(TabClickAction::SelectTab(PRIMARY_PANE_ID));
@@ -310,13 +329,15 @@ impl VimaiApp {
         for (i, &p_id) in panes.iter().enumerate() {
             let name = self.pane_tab_name(p_id);
             let is_active_tab = p_id == active_pane_id;
-            let prefix = if is_active_tab && self.focused == active_pane_id.to_string() {
+            let prefix = if is_active_tab && is_focused {
                 "* "
             } else {
                 ""
             };
-            let tab_text = format!("[{}{}: {}]", prefix, i + 1, name);
-            let tab_len = tab_text.chars().count() as u16;
+            let exp = if is_active_tab { expanded_suffix } else { "" };
+            let foc = if is_active_tab { focused_suffix } else { "" };
+            let tab_text = format!("[{}{}: {}{}{}]", prefix, i + 1, name, exp, foc);
+            let tab_len = unicode_width::UnicodeWidthStr::width(tab_text.as_str()) as u16;
 
             if col >= current_offset && col < current_offset + tab_len {
                 return Some(TabClickAction::SelectTab(p_id));

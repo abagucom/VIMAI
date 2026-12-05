@@ -325,13 +325,13 @@ pub fn adapt_lines_for_accessibility(
                 .into_iter()
                 .map(|mut span| {
                     if hc {
-                        let upgrade_fg = match span.style.fg {
-                            Some(Color::DarkGray) | Some(Color::Gray) => true,
-                            Some(Color::Rgb(r, g, b)) => (r as u16 + g as u16 + b as u16) < 380,
-                            _ => false,
-                        };
-                        if upgrade_fg {
-                            span.style = span.style.fg(Color::White);
+                        if let Some(fg) = span.style.fg {
+                            span.style = span.style.fg(crate::ui::upgrade_fg_for_high_contrast(fg));
+                        }
+                        if let Some(bg) = span.style.bg {
+                            if bg != Color::Black && bg != Color::Yellow && bg != Color::White {
+                                span.style = span.style.bg(Color::Black);
+                            }
                         }
                         if is_selected_row {
                             span.style = span.style.fg(Color::Yellow).add_modifier(Modifier::BOLD);

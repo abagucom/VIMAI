@@ -43,6 +43,12 @@ impl VimaiApp {
 
         if matches_any_binding(code, modifiers, &self.config.shortcuts.help) {
             self.help_visible = !self.help_visible;
+            self.help_scroll_offset = 0;
+            if self.help_visible {
+                self.announce_polite("Opened Shortcuts Help. Use Up/Down to scroll, Esc or Alt+m to close.");
+            } else {
+                self.announce_polite("Closed Shortcuts Help.");
+            }
             return true;
         }
 

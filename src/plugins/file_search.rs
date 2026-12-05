@@ -98,6 +98,78 @@ impl SidebarPlugin for FileSearchPlugin {
         lines
     }
 
+    fn render_styled_lines(&self, _width: u16) -> Vec<ratatui::text::Line<'static>> {
+        use ratatui::style::{Color, Modifier, Style};
+        use ratatui::text::{Line, Span};
+
+        let accent = Color::Rgb(102, 217, 239);
+        let focus_fg = Color::Rgb(255, 213, 90);
+        let primary_fg = Color::Rgb(236, 241, 248);
+        let muted_fg = Color::Rgb(148, 160, 180);
+        let border_fg = Color::Rgb(92, 106, 132);
+        let sel_bg = Color::Rgb(38, 66, 108);
+
+        let mut lines = Vec::new();
+        let count_tag = format!(" ({} files)", self.matched_files.len());
+        lines.push(Line::from(vec![
+            Span::styled("Find Files: ", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+            Span::styled(self.query.clone(), Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+            Span::styled("_", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+            Span::styled(count_tag, Style::default().fg(muted_fg)),
+        ]));
+        lines.push(Line::from(Span::styled(
+            "────────────────────────────────────────".to_string(),
+            Style::default().fg(border_fg),
+        )));
+
+        if self.matched_files.is_empty() {
+            lines.push(Line::from(Span::styled(
+                "  No matching files found.".to_string(),
+                Style::default().fg(Color::Rgb(255, 203, 107)),
+            )));
+        } else {
+            let query_lower = self.query.to_lowercase();
+            for (i, file) in self.matched_files.iter().enumerate() {
+                let is_sel = self.selected == i;
+                let display = if let Ok(rel) = file.strip_prefix(&self.cwd) {
+                    rel.to_string_lossy().to_string()
+                } else {
+                    file.to_string_lossy().to_string()
+                };
+                let row_bg = if is_sel { Some(sel_bg) } else { None };
+                let apply_bg = |s: Style| if let Some(b) = row_bg { s.bg(b) } else { s };
+                let mut spans = vec![Span::styled(
+                    if is_sel { "> " } else { "  " },
+                    apply_bg(Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+                )];
+
+                if let Some(slash_idx) = display.rfind('/') {
+                    let (dir_part, file_part) = display.split_at(slash_idx + 1);
+                    spans.push(Span::styled(
+                        dir_part.to_string(),
+                        apply_bg(Style::default().fg(muted_fg)),
+                    ));
+                    spans.extend(highlight_file_match(
+                        file_part,
+                        &query_lower,
+                        apply_bg(Style::default().fg(if is_sel { focus_fg } else { primary_fg }).add_modifier(if is_sel { Modifier::BOLD } else { Modifier::empty() })),
+                        apply_bg(Style::default().fg(accent).add_modifier(Modifier::BOLD | Modifier::UNDERLINED)),
+                    ));
+                } else {
+                    spans.extend(highlight_file_match(
+                        &display,
+                        &query_lower,
+                        apply_bg(Style::default().fg(if is_sel { focus_fg } else { primary_fg }).add_modifier(if is_sel { Modifier::BOLD } else { Modifier::empty() })),
+                        apply_bg(Style::default().fg(accent).add_modifier(Modifier::BOLD | Modifier::UNDERLINED)),
+                    ));
+                }
+                lines.push(Line::from(spans));
+            }
+        }
+
+        lines
+    }
+
     fn selected_index(&self) -> Option<usize> {
         Some(self.selected)
     }
@@ -122,6 +194,12 @@ impl SidebarPlugin for FileSearchPlugin {
         modifiers: KeyModifiers,
         config: &Config,
     ) -> Vec<SidebarCommand> {
+        if modifiers.contains(KeyModifiers::CONTROL) && code == KeyCode::Char('u') {
+            self.query.clear();
+            self.refresh_files();
+            return Vec::new();
+        }
+
         if modifiers.is_empty() {
             match code {
                 KeyCode::Up => {
@@ -133,6 +211,31 @@ impl SidebarPlugin for FileSearchPlugin {
                 KeyCode::Down => {
                     if self.selected + 1 < self.matched_files.len() {
                         self.selected += 1;
+                    }
+                    return Vec::new();
+                }
+                KeyCode::Home => {
+                    self.selected = 0;
+                    return Vec::new();
+                }
+                KeyCode::End => {
+                    self.selected = self.matched_files.len().saturating_sub(1);
+                    return Vec::new();
+                }
+                KeyCode::PageUp => {
+                    self.selected = self.selected.saturating_sub(10);
+                    return Vec::new();
+                }
+                KeyCode::PageDown => {
+                    if !self.matched_files.is_empty() {
+                        self.selected = (self.selected + 10).min(self.matched_files.len() - 1);
+                    }
+                    return Vec::new();
+                }
+                KeyCode::Esc => {
+                    if !self.query.is_empty() {
+                        self.query.clear();
+                        self.refresh_files();
                     }
                     return Vec::new();
                 }
@@ -164,6 +267,34 @@ impl SidebarPlugin for FileSearchPlugin {
         self.roots = roots.to_vec();
         self.refresh_files();
     }
+}
+
+fn highlight_file_match(
+    text: &str,
+    query_lower: &str,
+    base_style: ratatui::style::Style,
+    match_style: ratatui::style::Style,
+) -> Vec<ratatui::text::Span<'static>> {
+    use ratatui::text::Span;
+    if query_lower.is_empty() {
+        return vec![Span::styled(text.to_string(), base_style)];
+    }
+    let hay = text.to_lowercase();
+    if let Some(pos) = hay.find(query_lower) {
+        let end = pos + query_lower.len();
+        if end <= text.len() && text.is_char_boundary(pos) && text.is_char_boundary(end) {
+            let mut spans = Vec::new();
+            if pos > 0 {
+                spans.push(Span::styled(text[..pos].to_string(), base_style));
+            }
+            spans.push(Span::styled(text[pos..end].to_string(), match_style));
+            if end < text.len() {
+                spans.push(Span::styled(text[end..].to_string(), base_style));
+            }
+            return spans;
+        }
+    }
+    vec![Span::styled(text.to_string(), base_style)]
 }
 
 #[cfg(test)]

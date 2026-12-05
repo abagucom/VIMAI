@@ -63,6 +63,21 @@ impl ExplorerPlugin {
     pub fn selectable_count(&self) -> usize {
         self.items.len()
     }
+
+    fn preview_selected_command(&self) -> Vec<SidebarCommand> {
+        if let Some(item) = self.items.get(self.selected) {
+            if !item.is_dir && item.depth > 0 {
+                let open_path = self.get_preview_path_for_item(item);
+                return vec![SidebarCommand::OpenFile {
+                    path: open_path,
+                    line: None,
+                    focus: false,
+                    add_to_open_editors: false,
+                }];
+            }
+        }
+        vec![SidebarCommand::Noop]
+    }
 }
 
 impl SidebarPlugin for ExplorerPlugin {
@@ -128,32 +143,39 @@ impl SidebarPlugin for ExplorerPlugin {
 
         let mut lines = Vec::new();
 
+        let accent = Color::Rgb(102, 217, 239);
+        let focus_fg = Color::Rgb(255, 213, 90);
+        let sel_bg = Color::Rgb(38, 66, 108);
+
         if let Some(ref mode) = self.create_mode {
             lines.push(Line::from(vec![
-                Span::styled(format!("new {}: ", mode), Style::default().fg(Color::Yellow)),
-                Span::raw(format!("{}_ (Enter create, Esc cancel)", self.create_name)),
+                Span::styled(format!("new {}: ", mode), Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+                Span::styled(format!("{}_", self.create_name), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+                Span::styled(" (Enter create, Esc cancel)", Style::default().fg(Color::Rgb(148, 160, 180))),
             ]));
         }
 
         for (i, item) in self.items.iter().enumerate() {
             let is_selected = self.selected == i;
             let marker = if is_selected { "> " } else { "  " };
+            let apply_sel_bg = |s: Style| if is_selected { s.bg(sel_bg) } else { s };
 
             if item.depth == 0 {
                 let header_label = self.workspace_name
                     .as_deref()
                     .unwrap_or(item.name.as_str());
                 let expand_arrow = if self.expanded.contains(&item.path) { "▾" } else { "▸" };
-                let marker_style = if is_selected {
-                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                let marker_style = apply_sel_bg(if is_selected {
+                    Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)
                 } else {
                     Style::default()
-                };
+                });
+                let hdr_fg = if is_selected { focus_fg } else { accent };
                 lines.push(Line::from(vec![
                     Span::styled(marker, marker_style),
                     Span::styled(
                         format!("{} {}", expand_arrow, header_label.to_uppercase()),
-                        Style::default().add_modifier(Modifier::BOLD),
+                        apply_sel_bg(Style::default().fg(hdr_fg).add_modifier(Modifier::BOLD)),
                     ),
                 ]));
             } else {
@@ -167,7 +189,7 @@ impl SidebarPlugin for ExplorerPlugin {
                     (
                         Some(Span::styled(
                             "✓ ",
-                            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                            apply_sel_bg(Style::default().fg(accent).add_modifier(Modifier::BOLD)),
                         )),
                         "📄 ",
                     )
@@ -175,11 +197,11 @@ impl SidebarPlugin for ExplorerPlugin {
                     (None, "  📄 ")
                 };
 
-                let marker_style = if is_selected {
-                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                let marker_style = apply_sel_bg(if is_selected {
+                    Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)
                 } else {
                     Style::default()
-                };
+                });
 
                 let (file_style, badge_style) = if item.is_deleted || (!item.is_dir && item.git_status.as_deref() == Some("D")) {
                     (
@@ -199,26 +221,33 @@ impl SidebarPlugin for ExplorerPlugin {
                         _ => (Style::default(), Style::default()),
                     }
                 } else {
-                    (Style::default(), Style::default())
+                    (
+                        if is_selected {
+                            Style::default().fg(focus_fg)
+                        } else {
+                            Style::default()
+                        },
+                        Style::default(),
+                    )
                 };
 
-                let mut name_style = file_style;
+                let mut name_style = apply_sel_bg(file_style);
                 if is_selected || is_multi_selected {
                     name_style = name_style.add_modifier(Modifier::BOLD);
                 }
 
                 let mut spans = vec![
                     Span::styled(marker, marker_style),
-                    Span::raw(indent),
+                    Span::styled(indent, apply_sel_bg(Style::default())),
                 ];
                 if let Some(check) = check_span {
                     spans.push(check);
                 }
-                spans.push(Span::raw(icon_text));
+                spans.push(Span::styled(icon_text, apply_sel_bg(Style::default())));
                 spans.push(Span::styled(item.name.clone(), name_style));
 
                 if let Some(ref st) = item.git_status {
-                    spans.push(Span::styled(format!(" [{}]", st), badge_style));
+                    spans.push(Span::styled(format!(" [{}]", st), apply_sel_bg(badge_style)));
                 }
 
                 lines.push(Line::from(spans));
@@ -314,36 +343,40 @@ impl SidebarPlugin for ExplorerPlugin {
                         self.selected -= 1;
                         self.update_last_selected_root();
                     }
-                    if let Some(item) = self.items.get(self.selected) {
-                        if !item.is_dir && item.depth > 0 {
-                            let open_path = self.get_preview_path_for_item(item);
-                            return vec![SidebarCommand::OpenFile {
-                                path: open_path,
-                                line: None,
-                                focus: false,
-                                add_to_open_editors: false,
-                            }];
-                        }
-                    }
-                    return vec![SidebarCommand::Noop];
+                    return self.preview_selected_command();
                 }
                 KeyCode::Down => {
                     if self.selected + 1 < self.selectable_count() {
                         self.selected += 1;
                         self.update_last_selected_root();
                     }
-                    if let Some(item) = self.items.get(self.selected) {
-                        if !item.is_dir && item.depth > 0 {
-                            let open_path = self.get_preview_path_for_item(item);
-                            return vec![SidebarCommand::OpenFile {
-                                path: open_path,
-                                line: None,
-                                focus: false,
-                                add_to_open_editors: false,
-                            }];
-                        }
-                    }
+                    return self.preview_selected_command();
+                }
+                KeyCode::Home => {
+                    self.selected = 0;
+                    self.update_last_selected_root();
                     return vec![SidebarCommand::Noop];
+                }
+                KeyCode::End => {
+                    let count = self.selectable_count();
+                    if count > 0 {
+                        self.selected = count - 1;
+                        self.update_last_selected_root();
+                    }
+                    return self.preview_selected_command();
+                }
+                KeyCode::PageUp => {
+                    self.selected = self.selected.saturating_sub(10);
+                    self.update_last_selected_root();
+                    return self.preview_selected_command();
+                }
+                KeyCode::PageDown => {
+                    let count = self.selectable_count();
+                    if count > 0 {
+                        self.selected = (self.selected + 10).min(count - 1);
+                        self.update_last_selected_root();
+                    }
+                    return self.preview_selected_command();
                 }
                 KeyCode::Left | KeyCode::Right => {
                     return vec![SidebarCommand::Noop];

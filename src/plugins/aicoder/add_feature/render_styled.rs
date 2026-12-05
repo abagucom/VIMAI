@@ -17,6 +17,8 @@ pub fn render_styled_lines(
     cursor: usize,
 ) -> Vec<Line<'static>> {
     let sep = "─".repeat(max_w.min(50).max(10));
+    let muted = Color::Rgb(148, 160, 180);
+    let border_fg = Color::Rgb(92, 106, 132);
     let mut lines = Vec::new();
     let tick = animation_tick();
 
@@ -29,7 +31,7 @@ pub fn render_styled_lines(
 
     if let Some(name) = target_name {
         lines.push(Line::from(vec![
-            Span::styled("Target: ", Style::default().fg(Color::DarkGray)),
+            Span::styled("Target: ", Style::default().fg(muted)),
             Span::styled(name.to_string(), Style::default().fg(Color::Green)),
         ]));
     }
@@ -40,7 +42,7 @@ pub fn render_styled_lines(
         super::AddFeatureViewMode::Transcript => (false, true),
     };
     lines.push(Line::from(vec![
-        Span::styled("View: ", Style::default().fg(Color::DarkGray)),
+        Span::styled("View: ", Style::default().fg(muted)),
         Span::styled(
             if f_active { "Flow* " } else { "Flow " },
             if f_active {
@@ -49,7 +51,7 @@ pub fn render_styled_lines(
                 Style::default().fg(Color::Gray)
             },
         ),
-        Span::styled("| ", Style::default().fg(Color::DarkGray)),
+        Span::styled("| ", Style::default().fg(border_fg)),
         Span::styled(
             if t_active { "Chat*" } else { "Chat" },
             if t_active {
@@ -68,7 +70,7 @@ pub fn render_styled_lines(
         (3, "3. Tests"),
     ];
     if max_w >= 42 {
-        let mut tab_spans = vec![Span::styled("Stages: ", Style::default().fg(Color::DarkGray))];
+        let mut tab_spans = vec![Span::styled("Stages: ", Style::default().fg(muted))];
         for (idx, label) in tab_labels {
             let is_active = wf.active_tab == idx;
             let style = if is_active {
@@ -81,7 +83,7 @@ pub fn render_styled_lines(
         }
         lines.push(Line::from(tab_spans));
     } else {
-        let mut tab_spans = vec![Span::styled("Stages: ", Style::default().fg(Color::DarkGray))];
+        let mut tab_spans = vec![Span::styled("Stages: ", Style::default().fg(muted))];
         for (idx, label) in tab_labels {
             let is_active = wf.active_tab == idx;
             let style = if is_active {
@@ -112,7 +114,7 @@ pub fn render_styled_lines(
 
     // ── Optional DAG Flow Canvas (when view_mode is Flow) ─────────────────────
     if wf.view_mode == super::AddFeatureViewMode::Flow {
-        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(border_fg))));
         lines.push(Line::from(vec![
             Span::styled(
                 "PIPELINE FLOW CANVAS",
@@ -120,7 +122,7 @@ pub fn render_styled_lines(
             ),
         ]));
         lines.push(Line::from(vec![
-            Span::styled("Progress: [", Style::default().fg(Color::DarkGray)),
+            Span::styled("Progress: [", Style::default().fg(muted)),
             Span::styled(pbar, Style::default().fg(Color::Green)),
             Span::styled(format!("] {}", pstatus), Style::default().fg(Color::LightCyan)),
         ]));
@@ -142,7 +144,7 @@ pub fn render_styled_lines(
             } else if is_active {
                 ("[⚡ RUNNING]", Color::Yellow)
             } else {
-                ("[⏳ PENDING]", Color::DarkGray)
+                ("[⏳ PENDING]", muted)
             };
 
             let sel_color = if is_selected { Color::Cyan } else { Color::White };
@@ -150,7 +152,7 @@ pub fn render_styled_lines(
 
             lines.push(Line::from(vec![
                 Span::styled(sel_marker, Style::default().fg(Color::Cyan)),
-                Span::styled(format!("Stage [{}]: ", island.id_tag), Style::default().fg(Color::DarkGray)),
+                Span::styled(format!("Stage [{}]: ", island.id_tag), Style::default().fg(muted)),
                 Span::styled(island.title, Style::default().fg(sel_color).add_modifier(Modifier::BOLD)),
                 Span::raw(" "),
                 Span::styled(badge_text, Style::default().fg(badge_color)),
@@ -168,7 +170,7 @@ pub fn render_styled_lines(
             ]));
             lines.push(Line::from(vec![
                 Span::raw("    "),
-                Span::styled(island.output_summary, Style::default().fg(Color::DarkGray)),
+                Span::styled(island.output_summary, Style::default().fg(muted)),
             ]));
 
             if i < 3 {
@@ -182,13 +184,13 @@ pub fn render_styled_lines(
 
         // Inspector
         if let Some(selected) = islands.get(wf.selected_island) {
-            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(border_fg))));
             lines.push(Line::from(vec![
                 Span::styled("Inspector: ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
                 Span::styled(selected.id_tag, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
             ]));
             lines.push(Line::from(vec![
-                Span::styled("  Stage: ", Style::default().fg(Color::DarkGray)),
+                Span::styled("  Stage: ", Style::default().fg(muted)),
                 Span::styled(selected.title, Style::default().fg(Color::White)),
             ]));
             lines.push(Line::from(vec![
@@ -202,7 +204,7 @@ pub fn render_styled_lines(
     let active_session = wf.sessions.iter().find(|s| s.session_number == wf.active_tab);
 
     if let Some(session) = active_session {
-        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(border_fg))));
         let sess_header = format!("SESSION {} - {}", session.session_number, session.title);
         lines.push(Line::from(Span::styled(
             sess_header,
@@ -234,19 +236,19 @@ pub fn render_styled_lines(
             }
         }
     } else if wf.sessions.is_empty() {
-        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(border_fg))));
         lines.push(Line::from(Span::styled(
             "Describe a feature below to run autonomous implementation, testing, and audits.",
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(muted),
         )));
     }
 
     // ── Modern Input Field (at bottom, ChatGPT style) ─────────────────────────
-    lines.push(Line::from(Span::styled(sep, Style::default().fg(Color::DarkGray))));
+    lines.push(Line::from(Span::styled(sep, Style::default().fg(border_fg))));
     if input.is_empty() && !is_editing {
         lines.push(Line::from(Span::styled(
             "Describe a feature to build...",
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(muted),
         )));
     } else {
         let prompt_width = max_w.saturating_sub(2).max(10);

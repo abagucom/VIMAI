@@ -207,6 +207,169 @@ impl SidebarPlugin for SearchPlugin {
         lines
     }
 
+    fn render_styled_lines(&self, width: u16) -> Vec<ratatui::text::Line<'static>> {
+        use ratatui::style::{Color, Modifier, Style};
+        use ratatui::text::{Line, Span};
+
+        let plain_lines = self.render_lines(width);
+        let actions = self
+            .row_actions
+            .lock()
+            .ok()
+            .map(|a| a.clone())
+            .unwrap_or_default();
+
+        let accent = Color::Rgb(102, 217, 239);
+        let focus_fg = Color::Rgb(255, 213, 90);
+        let primary_fg = Color::Rgb(236, 241, 248);
+        let muted_fg = Color::Rgb(148, 160, 180);
+        let border_fg = Color::Rgb(92, 106, 132);
+        let success_fg = Color::Rgb(102, 217, 142);
+        let sel_bg = Color::Rgb(38, 66, 108);
+
+        plain_lines
+            .into_iter()
+            .enumerate()
+            .map(|(row_idx, line)| {
+                let action = actions.get(row_idx).copied();
+                match action {
+                    Some(SearchRowAction::SelectSearchInput) => {
+                        let is_sel = self.selected == 0;
+                        let bg = if is_sel { Some(sel_bg) } else { None };
+                        let mut marker_style = Style::default().fg(focus_fg).add_modifier(Modifier::BOLD);
+                        let mut label_style = Style::default().fg(accent).add_modifier(Modifier::BOLD);
+                        let mut val_style = Style::default().fg(if is_sel { focus_fg } else { primary_fg });
+                        if let Some(b) = bg {
+                            marker_style = marker_style.bg(b);
+                            label_style = label_style.bg(b);
+                            val_style = val_style.bg(b).add_modifier(Modifier::BOLD);
+                        }
+                        Line::from(vec![
+                            Span::styled(if is_sel { "> " } else { "  " }, marker_style),
+                            Span::styled("Search: ", label_style),
+                            Span::styled(self.query.clone(), val_style),
+                            Span::styled("_", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+                        ])
+                    }
+                    Some(SearchRowAction::SelectReplaceInput) => {
+                        let is_sel = self.selected == 1;
+                        let bg = if is_sel { Some(sel_bg) } else { None };
+                        let mut marker_style = Style::default().fg(focus_fg).add_modifier(Modifier::BOLD);
+                        let mut label_style = Style::default().fg(accent).add_modifier(Modifier::BOLD);
+                        let mut val_style = Style::default().fg(if is_sel { focus_fg } else { primary_fg });
+                        if let Some(b) = bg {
+                            marker_style = marker_style.bg(b);
+                            label_style = label_style.bg(b);
+                            val_style = val_style.bg(b).add_modifier(Modifier::BOLD);
+                        }
+                        Line::from(vec![
+                            Span::styled(if is_sel { "> " } else { "  " }, marker_style),
+                            Span::styled("Replace: ", label_style),
+                            Span::styled(self.replacement.clone(), val_style),
+                        ])
+                    }
+                    Some(SearchRowAction::ToggleCaseOrWord)
+                    | Some(SearchRowAction::ToggleCaseInsensitive)
+                    | Some(SearchRowAction::ToggleWholeWord) => {
+                        let mut spans = Vec::new();
+                        let mut rest = line.as_str();
+                        if let Some(after_prefix) = rest.strip_prefix("  Flags: ") {
+                            spans.push(Span::styled("  Flags: ", Style::default().fg(muted_fg)));
+                            rest = after_prefix;
+                        }
+                        let ci_badge = format!(
+                            "[Case-Insensitive: {}]",
+                            if self.case_insensitive { "ON" } else { "OFF" }
+                        );
+                        let ww_badge = format!(
+                            "[Whole Word: {}]",
+                            if self.whole_word { "ON" } else { "OFF" }
+                        );
+                        if let Some(pos) = rest.find(&ci_badge) {
+                            if pos > 0 {
+                                spans.push(Span::raw(rest[..pos].to_string()));
+                            }
+                            let ci_style = if self.case_insensitive {
+                                Style::default().fg(success_fg).add_modifier(Modifier::BOLD)
+                            } else {
+                                Style::default().fg(muted_fg)
+                            };
+                            spans.push(Span::styled(ci_badge.clone(), ci_style));
+                            rest = &rest[pos + ci_badge.len()..];
+                        }
+                        if let Some(pos) = rest.find(&ww_badge) {
+                            if pos > 0 {
+                                spans.push(Span::raw(rest[..pos].to_string()));
+                            }
+                            let ww_style = if self.whole_word {
+                                Style::default().fg(success_fg).add_modifier(Modifier::BOLD)
+                            } else {
+                                Style::default().fg(muted_fg)
+                            };
+                            let ww_len = ww_badge.len();
+                            spans.push(Span::styled(ww_badge, ww_style));
+                            rest = &rest[pos + ww_len..];
+                        }
+                        if !rest.is_empty() {
+                            spans.push(Span::styled(rest.to_string(), Style::default().fg(muted_fg)));
+                        }
+                        Line::from(spans)
+                    }
+                    Some(SearchRowAction::Separator) => {
+                        Line::from(Span::styled(line, Style::default().fg(border_fg)))
+                    }
+                    Some(SearchRowAction::Message) => {
+                        let style = if line.contains("No results") {
+                            Style::default().fg(Color::Rgb(255, 203, 107))
+                        } else {
+                            Style::default().fg(muted_fg)
+                        };
+                        Line::from(Span::styled(line, style))
+                    }
+                    Some(SearchRowAction::OpenResult(res_idx)) => {
+                        let is_sel = self.selected == 2 + res_idx;
+                        if let Some(res) = self.results.get(res_idx) {
+                            let file_name = res
+                                .file
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .to_string();
+                            let row_bg = if is_sel { Some(sel_bg) } else { None };
+                            let apply_bg = |s: Style| if let Some(b) = row_bg { s.bg(b) } else { s };
+                            let mut spans = vec![
+                                Span::styled(
+                                    if is_sel { "> " } else { "  " },
+                                    apply_bg(Style::default().fg(focus_fg).add_modifier(Modifier::BOLD)),
+                                ),
+                                Span::styled(
+                                    file_name,
+                                    apply_bg(Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+                                ),
+                                Span::styled(
+                                    format!(":{}", res.line_number),
+                                    apply_bg(Style::default().fg(focus_fg)),
+                                ),
+                                Span::styled(" - ", apply_bg(Style::default().fg(muted_fg))),
+                            ];
+                            spans.extend(highlight_query_spans(
+                                &res.line_text,
+                                &self.query,
+                                self.case_insensitive,
+                                apply_bg(Style::default().fg(primary_fg)),
+                                apply_bg(Style::default().fg(focus_fg).add_modifier(Modifier::BOLD | Modifier::UNDERLINED)),
+                            ));
+                            Line::from(spans)
+                        } else {
+                            Line::from(Span::styled(line, Style::default().fg(primary_fg)))
+                        }
+                    }
+                    None => Line::from(Span::styled(line, Style::default().fg(primary_fg))),
+                }
+            })
+            .collect()
+    }
+
     fn selected_index(&self) -> Option<usize> {
         if let Ok(actions) = self.row_actions.lock() {
             if self.selected == 0 {
@@ -269,6 +432,16 @@ impl SidebarPlugin for SearchPlugin {
             }
         }
 
+        if modifiers.contains(KeyModifiers::CONTROL) && code == KeyCode::Char('u') {
+            if self.selected == 0 {
+                self.query.clear();
+                self.execute_search();
+            } else if self.selected == 1 {
+                self.replacement.clear();
+            }
+            return Vec::new();
+        }
+
         if modifiers.is_empty() {
             match code {
                 KeyCode::Up => {
@@ -281,6 +454,26 @@ impl SidebarPlugin for SearchPlugin {
                     let total = 2 + self.results.len();
                     if self.selected + 1 < total {
                         self.selected += 1;
+                    }
+                    return Vec::new();
+                }
+                KeyCode::Home => {
+                    self.selected = if self.results.is_empty() { 0 } else { 2 };
+                    return Vec::new();
+                }
+                KeyCode::End => {
+                    let total = 2 + self.results.len();
+                    self.selected = total.saturating_sub(1);
+                    return Vec::new();
+                }
+                KeyCode::PageUp => {
+                    self.selected = self.selected.saturating_sub(8);
+                    return Vec::new();
+                }
+                KeyCode::PageDown => {
+                    let total = 2 + self.results.len();
+                    if total > 0 {
+                        self.selected = (self.selected + 8).min(total - 1);
                     }
                     return Vec::new();
                 }
@@ -398,6 +591,54 @@ impl SidebarPlugin for SearchPlugin {
         self.roots = roots.to_vec();
         self.execute_search();
     }
+}
+
+fn highlight_query_spans(
+    text: &str,
+    query: &str,
+    case_insensitive: bool,
+    base_style: ratatui::style::Style,
+    match_style: ratatui::style::Style,
+) -> Vec<ratatui::text::Span<'static>> {
+    use ratatui::text::Span;
+    if query.is_empty() {
+        return vec![Span::styled(text.to_string(), base_style)];
+    }
+    let hay = if case_insensitive {
+        text.to_lowercase()
+    } else {
+        text.to_string()
+    };
+    let needle = if case_insensitive {
+        query.to_lowercase()
+    } else {
+        query.to_string()
+    };
+    if needle.is_empty() {
+        return vec![Span::styled(text.to_string(), base_style)];
+    }
+    let mut spans = Vec::new();
+    let mut cursor = 0usize;
+    while let Some(rel) = hay[cursor..].find(&needle) {
+        let abs = cursor + rel;
+        if abs > cursor {
+            spans.push(Span::styled(text[cursor..abs].to_string(), base_style));
+        }
+        let end = abs + needle.len();
+        if end <= text.len() && text.is_char_boundary(abs) && text.is_char_boundary(end) {
+            spans.push(Span::styled(text[abs..end].to_string(), match_style));
+            cursor = end;
+        } else {
+            break;
+        }
+    }
+    if cursor < text.len() {
+        spans.push(Span::styled(text[cursor..].to_string(), base_style));
+    }
+    if spans.is_empty() {
+        spans.push(Span::styled(text.to_string(), base_style));
+    }
+    spans
 }
 
 #[cfg(test)]

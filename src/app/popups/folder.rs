@@ -29,6 +29,29 @@ impl VimaiApp {
         self.announce_polite("Closed Open Folder dialog.");
     }
 
+    pub fn filtered_folder_suggestions(&self) -> Vec<PathBuf> {
+        if self.open_folder_popup.input.trim().is_empty() {
+            self.open_folder_popup.suggestions.clone()
+        } else {
+            let query = self.open_folder_popup.input.trim().to_lowercase();
+            self.open_folder_popup
+                .suggestions
+                .iter()
+                .filter(|p| p.to_string_lossy().to_lowercase().contains(&query))
+                .cloned()
+                .collect()
+        }
+    }
+
+    pub fn clamp_open_folder_selection(&mut self) {
+        let count = self.filtered_folder_suggestions().len();
+        if count == 0 {
+            self.open_folder_popup.selected_index = 0;
+        } else if self.open_folder_popup.selected_index >= count {
+            self.open_folder_popup.selected_index = count - 1;
+        }
+    }
+
     pub fn scan_folder_suggestions(&self) -> Vec<PathBuf> {
         let mut dirs = Vec::new();
         for root in &self.workspace_roots {
@@ -53,18 +76,22 @@ impl VimaiApp {
     }
 
     pub fn confirm_open_folder_popup(&mut self) {
+        let filtered = self.filtered_folder_suggestions();
         let target = if !self.open_folder_popup.input.trim().is_empty() {
             let input_path = PathBuf::from(self.open_folder_popup.input.trim());
-            if input_path.is_absolute() {
+            let candidate = if input_path.is_absolute() {
                 input_path
             } else {
                 self.cwd.join(input_path)
+            };
+            if candidate.exists() {
+                candidate
+            } else if let Some(suggested) = filtered.get(self.open_folder_popup.selected_index) {
+                suggested.clone()
+            } else {
+                candidate
             }
-        } else if let Some(suggested) = self
-            .open_folder_popup
-            .suggestions
-            .get(self.open_folder_popup.selected_index)
-        {
+        } else if let Some(suggested) = filtered.get(self.open_folder_popup.selected_index) {
             suggested.clone()
         } else {
             self.cwd.clone()

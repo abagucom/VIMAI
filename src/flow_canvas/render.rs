@@ -619,7 +619,7 @@ fn render_material_card(
                 cx + 1,
                 gy2,
                 &div,
-                Style::default().fg(if theme.hc { Color::White } else { Color::DarkGray }),
+                Style::default().fg(if theme.hc { Color::White } else { Color::Rgb(92, 106, 132) }),
                 cx + cw - 1,
             );
 
@@ -635,18 +635,34 @@ fn render_material_card(
                     cx + cw - 2,
                 );
             } else {
-                vp.stamp(
-                    grid,
-                    cx + 2,
-                    gy3,
-                    &card.policy,
-                    Style::default().fg(if theme.hc { Color::White } else { Color::LightCyan }),
-                    cx + cw - 2,
-                );
+                let row3_text = if !card.prompt.is_empty() {
+                    &card.prompt
+                } else {
+                    &card.policy
+                };
+                if !row3_text.is_empty() {
+                    vp.stamp(
+                        grid,
+                        cx + 2,
+                        gy3,
+                        row3_text,
+                        Style::default().fg(if theme.hc { Color::White } else { Color::LightCyan }),
+                        cx + cw - 2,
+                    );
+                }
             }
 
             let gy4 = cy + 4;
-            vp.stamp(grid, cx + 2, gy4, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
+            if !card.prompt.is_empty() && !card.policy.is_empty() && card.policy != card.prompt {
+                vp.stamp(
+                    grid,
+                    cx + 2,
+                    gy4,
+                    &card.policy,
+                    Style::default().fg(if theme.hc { Color::White } else { Color::Rgb(148, 160, 180) }),
+                    cx + cw - 2,
+                );
+            }
 
             let gy5 = cy + 5;
             if let CardStatus::Running { progress } = card.status {
@@ -983,11 +999,11 @@ fn render_toolbar(
     }
 
     let delete_flow_color = if canvas.cards.is_empty() {
-        if theme.hc { Color::LightRed } else { Color::Red }
+        if theme.hc { Color::LightRed } else { Color::Rgb(247, 118, 142) }
     } else if theme.hc {
         Color::White
     } else {
-        Color::DarkGray
+        Color::Rgb(148, 160, 180)
     };
     let palette = [
         Color::Green,
@@ -1060,7 +1076,7 @@ fn render_scrollbars(
     let hy = m.hbar_y as usize;
     let top = m.content_top as usize;
 
-    let dim_style = Style::default().fg(if theme.hc { Color::White } else { Color::DarkGray });
+    let dim_style = Style::default().fg(if theme.hc { Color::White } else { Color::Rgb(92, 106, 132) });
     let active_color = if theme.hc { Color::Yellow } else { Color::Cyan };
     let arrow_active = Style::default().fg(active_color).add_modifier(Modifier::BOLD);
     let thumb_active = Style::default().fg(active_color).add_modifier(Modifier::BOLD);
@@ -1152,7 +1168,7 @@ fn render_bottom_panel(
         0,
         sep_y,
         &sep,
-        Style::default().fg(if theme.hc { Color::White } else { Color::DarkGray }),
+        Style::default().fg(if theme.hc { Color::White } else { Color::Rgb(92, 106, 132) }),
         max_w,
     );
 
@@ -1341,7 +1357,7 @@ fn render_bottom_panel(
             2,
             hint_y,
             &default_hints,
-            Style::default().fg(if theme.hc || theme.sr { Color::White } else { Color::DarkGray }),
+            Style::default().fg(if theme.hc || theme.sr { Color::White } else { Color::Rgb(148, 160, 180) }),
             max_w - 2,
         );
     }
@@ -1358,8 +1374,8 @@ fn popup_row_style(is_sel: bool, theme: CanvasRenderTheme, bg: Style) -> Style {
             .add_modifier(Modifier::BOLD)
     } else {
         Style::default()
-            .bg(Color::DarkGray)
-            .fg(Color::Green)
+            .bg(Color::Rgb(38, 66, 108))
+            .fg(Color::Rgb(255, 213, 90))
             .add_modifier(Modifier::BOLD)
     }
 }
@@ -1386,9 +1402,12 @@ fn render_link_popup(
         return;
     }
 
-    let bg = Style::default().bg(Color::Black).fg(Color::White);
+    let popup_bg = if theme.hc { Color::Black } else { Color::Rgb(22, 27, 38) };
+    let popup_fg = if theme.hc { Color::White } else { Color::Rgb(236, 241, 248) };
+    let hint_fg = if theme.hc { Color::White } else { Color::Rgb(148, 160, 180) };
+    let bg = Style::default().bg(popup_bg).fg(popup_fg);
     let border_style = Style::default()
-        .bg(Color::Black)
+        .bg(popup_bg)
         .fg(if theme.hc { Color::Yellow } else { Color::Cyan })
         .add_modifier(Modifier::BOLD);
 
@@ -1441,7 +1460,7 @@ fn render_link_popup(
             px + 2,
             py + 1,
             &hdr,
-            Style::default().bg(Color::Black).fg(Color::White).add_modifier(Modifier::BOLD),
+            Style::default().bg(popup_bg).fg(popup_fg).add_modifier(Modifier::BOLD),
             px + pw - 1,
         );
 
@@ -1456,7 +1475,7 @@ fn render_link_popup(
             px + 2,
             py + 2,
             &input_line,
-            Style::default().bg(Color::Black).fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            Style::default().bg(popup_bg).fg(Color::Yellow).add_modifier(Modifier::BOLD),
             px + pw - 1,
         );
 
@@ -1465,7 +1484,7 @@ fn render_link_popup(
             px + 2,
             py + 3,
             "Continue Session or New Session? (1/c or 2/n):",
-            Style::default().bg(Color::Black).fg(if theme.hc { Color::Yellow } else { Color::Cyan }),
+            Style::default().bg(popup_bg).fg(if theme.hc { Color::Yellow } else { Color::Cyan }),
             px + pw - 1,
         );
 
@@ -1493,7 +1512,7 @@ fn render_link_popup(
             px + 2,
             py + ph - 2,
             "[Enter: Link | ↑/↓/1/2: Select | Esc: Cancel]",
-            Style::default().bg(Color::Black).fg(if theme.hc { Color::White } else { Color::DarkGray }),
+            Style::default().bg(popup_bg).fg(hint_fg),
             px + pw - 1,
         );
         return;
@@ -1505,7 +1524,7 @@ fn render_link_popup(
         px + 2,
         py + 1,
         &prompt_hdr,
-        Style::default().bg(Color::Black).fg(Color::White).add_modifier(Modifier::BOLD),
+        Style::default().bg(popup_bg).fg(popup_fg).add_modifier(Modifier::BOLD),
         px + pw - 1,
     );
 
@@ -1515,7 +1534,7 @@ fn render_link_popup(
         px + 2,
         py + 2,
         &input_line,
-        Style::default().bg(Color::Black).fg(Color::Yellow).add_modifier(Modifier::BOLD),
+        Style::default().bg(popup_bg).fg(Color::Yellow).add_modifier(Modifier::BOLD),
         px + pw - 1,
     );
 
@@ -1524,7 +1543,7 @@ fn render_link_popup(
         px + 2,
         py + 3,
         "Valid target cards (won't form a cycle):",
-        Style::default().bg(Color::Black).fg(if theme.hc { Color::Yellow } else { Color::Cyan }),
+        Style::default().bg(popup_bg).fg(if theme.hc { Color::Yellow } else { Color::Cyan }),
         px + pw - 1,
     );
 
@@ -1558,7 +1577,7 @@ fn render_link_popup(
         px + 2,
         py + ph - 2,
         "[Enter: Link | ↑/↓: Select | Esc: Cancel]",
-        Style::default().bg(Color::Black).fg(if theme.hc { Color::White } else { Color::DarkGray }),
+        Style::default().bg(popup_bg).fg(hint_fg),
         px + pw - 1,
     );
 }
