@@ -298,7 +298,7 @@ impl LayoutSpacing {
         let (sx, sy) = zoom.scale();
         if is_inner {
             Self {
-                col_gap: cw + 4,
+                col_gap: cw + 8,
                 v_gap: 1,
                 tier_gap: 2,
             }

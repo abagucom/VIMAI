@@ -2431,7 +2431,15 @@ fn aicoder_flow_link_new_session_vs_continue_session_execution_and_persistence()
     assert!(r_inner2.contains("Independent Session"));
 
     // Legacy flow JSON without `session_mode` deserializes cleanly defaulting to Continue
-    let legacy_json = include_str!("../../flows/flow_20261109T184137Z.json");
+    let legacy_json = r#"{
+      "name": "legacy_flow.json",
+      "created_at_utc": "2026-11-09T00:00:00Z",
+      "updated_at_utc": "2026-11-09T00:00:00Z",
+      "cards": [],
+      "edges": [
+        { "id": "e1", "from_id": "c1", "to_id": "c2", "kind": "Sequential", "active": false }
+      ]
+    }"#;
     let legacy: vimai::plugins::aicoder::custom_flow::SavedFlowData =
         serde_json::from_str(legacy_json).expect("Legacy flow JSON must deserialize");
     assert!(legacy.edges.iter().all(|e| e.session_mode == LinkSessionMode::Continue));

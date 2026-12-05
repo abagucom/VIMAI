@@ -664,6 +664,33 @@ fn test_card_border_colors_by_status_and_disabled() {
     let lines_disabled = render_canvas(&canvas, area);
     let style_disabled = span_at(&lines_disabled, left_x, top_y).expect("disabled border span must exist");
     assert_eq!(style_disabled.fg, Some(Color::Green), "Disabled card border should be Green");
+
+    // Independent (unlinked or fresh-linked) pending cards have Blue borders; shared-linked pending cards have Cyan borders
+    let mut sess_canvas = AgentFlowCanvas::new_empty();
+    let s1 = sess_canvas.add_custom_card_with_details("Root", ExecutionKind::Parallel);
+    let s2 = sess_canvas.add_custom_card_with_details("Shared Child", ExecutionKind::Parallel);
+    let s3 = sess_canvas.add_custom_card_with_details("Fresh Child", ExecutionKind::Parallel);
+    let s4 = sess_canvas.add_custom_card_with_details("Unlinked", ExecutionKind::Parallel);
+    sess_canvas.connect_with_session(&s1, &s2, LinkSessionMode::Continue);
+    sess_canvas.connect_with_session(&s2, &s3, LinkSessionMode::New);
+    sess_canvas.selected_card_id = None;
+    let sess_lines = render_canvas(&sess_canvas, area);
+
+    let border_fg = |id: &str| {
+        let c = sess_canvas.get_card(id).unwrap();
+        span_at(&sess_lines, c.x as usize, c.y as usize).and_then(|s| s.fg)
+    };
+    assert_eq!(border_fg(&s1), Some(Color::Blue), "Root independent card border should be Blue");
+    assert_eq!(border_fg(&s2), Some(Color::Cyan), "Shared-session linked card border should be Cyan");
+    assert_eq!(border_fg(&s3), Some(Color::Blue), "Fresh-session linked card border should be Blue");
+    assert_eq!(border_fg(&s4), Some(Color::Blue), "Unlinked independent card border should be Blue");
+
+    // Status colors still override idle border color on shared cards when running
+    sess_canvas.get_card_mut(&s2).unwrap().status = CardStatus::Running { progress: 50 };
+    let running_lines = render_canvas(&sess_canvas, area);
+    let s2_card = sess_canvas.get_card(&s2).unwrap();
+    let s2_running_fg = span_at(&running_lines, s2_card.x as usize, s2_card.y as usize).and_then(|s| s.fg);
+    assert_eq!(s2_running_fg, Some(Color::Yellow));
 }
 
 #[test]
@@ -2767,15 +2794,17 @@ fn test_link_always_asks_session_mode_across_single_target_loop_and_wire_drag() 
     assert_eq!(canvas.edges.len(), 1);
     assert_eq!(canvas.edges[0].session_mode, LinkSessionMode::New);
 
-    // Render with New Session edge uses dashed horizontal wire '┄', and Card 2 inspector shows New Session
+    // Render with New Session edge uses dashed horizontal wire '┄', writes "fresh" over arrow, and Card 2 inspector shows New Session
     canvas.selected_card_id = Some(c2.clone());
-    let rendered = render_canvas(&canvas, area)
+    let rendered_lines: Vec<String> = render_canvas(&canvas, area)
         .iter()
         .map(|l| l.to_string())
-        .collect::<Vec<_>>()
-        .join("\n");
+        .collect();
+    let rendered = rendered_lines.join("\n");
     assert!(rendered.contains('┄'));
     assert!(rendered.contains("New Session"));
+    let arrow_y = canvas.get_card(&c2).unwrap().input_port_pos().1 as usize;
+    assert!(rendered_lines[arrow_y - 1].contains("fresh"), "Expected 'fresh' directly above arrow:\n{}", rendered);
 
     // 2. Inside a Loop with 2 inner cards (1 valid target): pressing 'l' defaults to Continue Session, 'c' + Enter links Continue Session
     let loop_id = canvas.add_loop_card("count=2", CardPayloadKind::Prompt);
@@ -2805,6 +2834,17 @@ fn test_link_always_asks_session_mode_across_single_target_loop_and_wire_drag() 
     assert_eq!(canvas.get_card(&loop_id).unwrap().inner_edges.len(), 1);
     assert_eq!(canvas.get_card(&loop_id).unwrap().inner_edges[0].session_mode, LinkSessionMode::Continue);
 
+    let loop_rendered_lines: Vec<String> = render_canvas(&canvas, area)
+        .iter()
+        .map(|l| l.to_string())
+        .collect();
+    let inner_arrow_y = canvas.get_card(&inner2).unwrap().input_port_pos().1 as usize;
+    assert!(
+        loop_rendered_lines[inner_arrow_y - 1].contains("shared"),
+        "Expected 'shared' directly above inner Loop arrow:\n{}",
+        loop_rendered_lines.join("\n")
+    );
+
     // 3. Mouse wire drag onto a cycle-forming card rejects immediately without opening session prompt
     let c2_out = canvas.get_card(&c2).unwrap().output_port_pos();
     let c1_in = canvas.get_card(&c1).unwrap().input_port_pos();
@@ -2814,8 +2854,24 @@ fn test_link_always_asks_session_mode_across_single_target_loop_and_wire_drag() 
     assert!(!canvas.is_linking());
     assert!(matches!(cycle_up, CanvasAction::StatusMessage(ref m) if m.contains("cycles are not allowed")));
 
-    // Validate inner2 -> inner1 wire drag also rejects cycle
-    let _ = inner2;
+    // 4. Wrap-around multi-tier wire also writes "fresh" / "shared" over the gutter wire
+    let mut wrap_canvas = AgentFlowCanvas::new_empty();
+    let wrap_area = Rect::new(0, 0, 120, 40);
+    wrap_canvas.set_viewport(wrap_area.width, wrap_area.height);
+    let w1 = wrap_canvas.add_custom_card_with_details("W1", ExecutionKind::Parallel);
+    let w2 = wrap_canvas.add_custom_card_with_details("W2", ExecutionKind::Parallel);
+    let w3 = wrap_canvas.add_custom_card_with_details("W3", ExecutionKind::Parallel);
+    let w4 = wrap_canvas.add_custom_card_with_details("W4", ExecutionKind::Parallel);
+    wrap_canvas.connect_with_session(&w1, &w2, LinkSessionMode::Continue);
+    wrap_canvas.connect_with_session(&w2, &w3, LinkSessionMode::Continue);
+    wrap_canvas.connect_with_session(&w3, &w4, LinkSessionMode::New);
+    let wrap_render = render_canvas(&wrap_canvas, wrap_area)
+        .iter()
+        .map(|l| l.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(wrap_render.contains("shared"));
+    assert!(wrap_render.contains("fresh"));
 }
 
 

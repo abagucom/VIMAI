@@ -1350,6 +1350,14 @@ impl AgentFlowCanvas {
             .collect()
     }
 
+    pub fn is_card_shared_session(&self, card_id: &str) -> bool {
+        self.scope_cards_and_edges(card_id).is_some_and(|(_, edges)| {
+            edges
+                .iter()
+                .any(|e| e.to_id == card_id && e.session_mode == LinkSessionMode::Continue)
+        })
+    }
+
     pub fn incoming_link_session_summary(&self, card_id: &str) -> Option<&'static str> {
         let (_, edges) = self.scope_cards_and_edges(card_id)?;
         let mut has_new = false;

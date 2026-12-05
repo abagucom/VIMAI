@@ -15,6 +15,13 @@ impl LinkSessionMode {
             LinkSessionMode::New => "New Session",
         }
     }
+
+    pub fn wire_label(&self) -> &'static str {
+        match self {
+            LinkSessionMode::Continue => "shared",
+            LinkSessionMode::New => "fresh",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

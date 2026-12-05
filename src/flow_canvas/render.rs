@@ -186,9 +186,12 @@ pub fn render_canvas_with_a11y(
         );
     }
 
-    // 2. Render Wires (Edges)
+    // 2. Render Wires (Edges) and session labels ("shared" / "fresh")
     for edge in &canvas.edges {
         render_edge_wire(edge, &canvas.cards, canvas.anim_tick, &mut grid, vp, theme);
+    }
+    for edge in &canvas.edges {
+        render_edge_label(edge, &canvas.cards, &mut grid, vp, theme);
     }
 
     // 3. Render Rubber-Band Wire if currently dragging a connection
@@ -302,6 +305,7 @@ fn render_material_card(
     let is_selected = canvas.selected_card_id.as_deref() == Some(&card.id);
     let is_dragging = matches!(canvas.drag_state, DragState::Card { ref card_id, .. } if card_id == &card.id);
 
+    let is_shared = canvas.is_card_shared_session(&card.id);
     let status_color = if theme.hc {
         if card.is_disabled || matches!(card.status, CardStatus::Disabled) {
             Color::LightGreen
@@ -311,11 +315,22 @@ fn render_material_card(
                 CardStatus::Complete => Color::LightGreen,
                 CardStatus::Failed => Color::LightRed,
                 CardStatus::Pending | CardStatus::Queued => {
-                    if is_selected { Color::Yellow } else { Color::White }
+                    if is_selected {
+                        Color::Yellow
+                    } else if is_shared {
+                        Color::LightCyan
+                    } else {
+                        Color::White
+                    }
                 }
                 CardStatus::Disabled => Color::LightGreen,
             }
         }
+    } else if !card.is_disabled
+        && matches!(card.status, CardStatus::Pending | CardStatus::Queued)
+        && is_shared
+    {
+        Color::Cyan
     } else {
         card.border_color()
     };
@@ -722,6 +737,94 @@ fn render_edge_wire(
     }
 }
 
+fn rect_overlaps_any_card(nodes: &[FlowCard], x: i32, y: i32, w: i32) -> bool {
+    nodes.iter().any(|c| {
+        let cx = c.x as i32;
+        let cy = c.y as i32;
+        let cw = c.width as i32;
+        let ch = c.height as i32;
+        y >= cy && y < cy + ch && x + w > cx && x < cx + cw
+    })
+}
+
+fn edge_label_position(
+    x1: u16,
+    y1: u16,
+    x2: u16,
+    y2: u16,
+    label_w: i32,
+    nodes: &[FlowCard],
+) -> Option<(i32, i32)> {
+    if x2 >= x1 + 2 {
+        let label_y = y2 as i32 - 1;
+        if label_y < 0 {
+            return None;
+        }
+        let gap_start = x1 as i32 + 1;
+        let gap_w = x2 as i32 - gap_start;
+        let centered_x = gap_start + (gap_w - label_w) / 2;
+        if gap_w >= label_w && !rect_overlaps_any_card(nodes, centered_x, label_y, label_w) {
+            return Some((centered_x, label_y));
+        }
+        if y1 != y2 {
+            let left_of_target = x2 as i32 - label_w;
+            if left_of_target >= 1 && !rect_overlaps_any_card(nodes, left_of_target, label_y, label_w) {
+                return Some((left_of_target, label_y));
+            }
+        }
+        return None;
+    }
+
+    let x_in = x2.saturating_sub(2).max(1) as i32;
+    let x_out = ((x1 + 2).max(x_in as u16 + 2)) as i32;
+    let seg_y = if y2 >= y1 + 4 {
+        ((y1 + y2) / 2).clamp(y1 + 2, y2.saturating_sub(2)) as i32
+    } else if y1 >= y2 + 4 {
+        ((y1 + y2) / 2).clamp(y2 + 2, y1.saturating_sub(2)) as i32
+    } else {
+        y1.max(y2) as i32 + 3
+    };
+    let label_y = seg_y - 1;
+    let start_x = (x_in + 1 + x_out) / 2 - label_w / 2;
+    if label_y >= 0 && start_x >= 0 && !rect_overlaps_any_card(nodes, start_x, label_y, label_w) {
+        Some((start_x, label_y))
+    } else {
+        None
+    }
+}
+
+fn render_edge_label(
+    edge: &FlowEdge,
+    nodes: &[FlowCard],
+    grid: &mut [Vec<GridCell>],
+    vp: RenderViewport,
+    theme: CanvasRenderTheme,
+) {
+    let Some(from_card) = nodes.iter().find(|c| c.id == edge.from_id) else {
+        return;
+    };
+    let Some(to_card) = nodes.iter().find(|c| c.id == edge.to_id) else {
+        return;
+    };
+    let (x1, y1) = from_card.output_port_pos();
+    let (x2, y2) = to_card.input_port_pos();
+    let label = edge.session_mode.wire_label();
+    let Some((lx, ly)) = edge_label_position(x1, y1, x2, y2, label.len() as i32, nodes) else {
+        return;
+    };
+    let color = if edge.active {
+        Color::Yellow
+    } else if edge.session_mode == LinkSessionMode::New {
+        if theme.hc { Color::LightMagenta } else { Color::Magenta }
+    } else if theme.hc {
+        Color::LightCyan
+    } else {
+        Color::Cyan
+    };
+    let style = Style::default().fg(color).add_modifier(Modifier::BOLD);
+    vp.stamp(grid, lx, ly, label, style, lx + label.len() as i32);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_loop_container_body(
     card: &FlowCard,
@@ -796,6 +899,9 @@ fn render_loop_container_body(
     let inner_vp = vp.intersect_world(cx + 1, cy + 2, cx + cw - 1, cy + ch - 1);
     for edge in &card.inner_edges {
         render_edge_wire(edge, &card.inner_cards, canvas.anim_tick, grid, inner_vp, theme);
+    }
+    for edge in &card.inner_edges {
+        render_edge_label(edge, &card.inner_cards, grid, inner_vp, theme);
     }
     for inner in &card.inner_cards {
         render_material_card(inner, canvas, grid, inner_vp, theme);
