@@ -197,19 +197,33 @@ fn test_nav_explorer_editor_top_bar_and_multi_file_compare_clicks_and_shortcuts(
     let rendered_two = render_app_to_string(&mut app, 120, 40);
     assert!(rendered_two.contains("(2 selected)"), "Must display (2 selected) on Explorer Bar");
 
-    // Trigger compare via clicking [Compare Diff (c)]
+    // Trigger compare via clicking [Compare Diff (c)] -> focuses editor and hides Explorer Bar
     let (cmp_x, cmp_y) = find_button_coords(&rendered_two, "[Compare Diff (c)]");
     app.handle_panes_click(panes_area, cmp_x, cmp_y);
     assert_eq!(app.comparing_files, vec![file_a.clone(), file_b.clone()]);
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
     assert_eq!(app.pane_tab_name(PRIMARY_PANE_ID), "left.rs <-> right.rs [DIFF]");
+    let editor_focused_rendered = render_app_to_string(&mut app, 120, 40);
+    assert!(
+        !editor_focused_rendered.contains("Explorer Bar:"),
+        "Explorer Bar must be hidden when editor pane is highlighted"
+    );
 
-    // Narrow viewport wraps Explorer Bar cleanly without panicking
+    // Focusing sidebarNav also keeps Explorer Bar hidden
+    app.focused = "sidebarNav".to_string();
+    let nav_icons_rendered = render_app_to_string(&mut app, 120, 40);
+    assert!(
+        !nav_icons_rendered.contains("Explorer Bar:"),
+        "Explorer Bar must be hidden when sidebarNav is highlighted"
+    );
+
+    // Narrow viewport with nav-explorer focused wraps Explorer Bar cleanly without panicking
+    app.focused = "sidebar".to_string();
     let narrow_rendered = render_app_to_string(&mut app, 60, 24);
     assert!(narrow_rendered.contains("Explorer Bar:"));
     assert!(narrow_rendered.contains("[Compare Diff (c)]"));
 
-    // Clear selection via clicking [Clear (Esc)]
+    // Clear selection via clicking [Clear (Esc)] while nav-explorer is focused
     let (clr_x, clr_y) = find_button_coords(&rendered_two, "[Clear (Esc)]");
     app.handle_panes_click(panes_area, clr_x, clr_y);
     assert_eq!(app.explorer_selected_files_count(), 0);

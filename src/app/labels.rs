@@ -208,7 +208,9 @@ impl VimaiApp {
     }
 
     pub fn is_explorer_toolbar_visible(&self) -> bool {
-        !self.flow_canvas_active && self.sidebar_host.get_active_view_id() == "explorer"
+        !self.flow_canvas_active
+            && self.sidebar_host.get_active_view_id() == "explorer"
+            && (self.focused == "sidebar" || self.focused == "1")
     }
 
     pub fn explorer_selected_files_count(&self) -> usize {
