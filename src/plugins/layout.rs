@@ -111,7 +111,7 @@ impl SidebarPlugin for LayoutPlugin {
     }
 
     fn icon(&self) -> &'static str {
-        "🪟"
+        "◫"
     }
 
     fn command_label(&self) -> String {

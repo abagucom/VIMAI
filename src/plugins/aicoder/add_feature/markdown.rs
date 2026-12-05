@@ -42,9 +42,9 @@ pub fn parse_markdown_line(line: &str) -> MarkdownLineKind<'_> {
         } else {
             MarkdownLineKind::CodeFence { lang: rest }
         }
-    } else if trimmed.starts_with("• [PASS]") || trimmed.starts_with("✅") {
+    } else if trimmed.starts_with("• [PASS]") || trimmed.starts_with("✓") || trimmed.starts_with("✅") {
         MarkdownLineKind::StatusPass { text: line }
-    } else if trimmed.starts_with("• [FAIL]") || trimmed.starts_with("❌") {
+    } else if trimmed.starts_with("• [FAIL]") || trimmed.starts_with("✕") || trimmed.starts_with("❌") {
         MarkdownLineKind::StatusFail { text: line }
     } else if trimmed.starts_with("* ") {
         MarkdownLineKind::Bullet {
@@ -69,10 +69,10 @@ pub fn format_markdown_plain(line: &str) -> String {
     match parse_markdown_line(line) {
         MarkdownLineKind::Heading { level, text } => {
             let icon = match level {
-                1 => "⭐ ",
-                2 => "🔷 ",
-                3 => "📌 ",
-                _ => "🔹 ",
+                1 => "✦ ",
+                2 => "◆ ",
+                3 => "▸ ",
+                _ => "▪ ",
             };
             format!("{}{}", icon, strip_markdown_bold(text))
         }
@@ -99,19 +99,19 @@ pub fn format_markdown_styled(line: &str) -> (String, Style) {
             let clean = strip_markdown_bold(text);
             match level {
                 1 => (
-                    format!("⭐ {}", clean),
+                    format!("✦ {}", clean),
                     Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
                 ),
                 2 => (
-                    format!("🔷 {}", clean),
+                    format!("◆ {}", clean),
                     Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
                 ),
                 3 => (
-                    format!("📌 {}", clean),
+                    format!("▸ {}", clean),
                     Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD),
                 ),
                 _ => (
-                    format!("🔹 {}", clean),
+                    format!("▪ {}", clean),
                     Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
                 ),
             }
@@ -143,7 +143,7 @@ pub fn format_markdown_styled(line: &str) -> (String, Style) {
             let clean = strip_markdown_bold(text);
             let style = if text.starts_with("//") {
                 Style::default().fg(Color::LightGreen)
-            } else if text.starts_with("📦 ") || text.starts_with("🧪 ") || text.starts_with("🔍 ") {
+            } else if text.starts_with("▣ ") || text.starts_with("◇ ") || text.starts_with("⌕ ") || text.starts_with("◆ ") {
                 Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
             } else {
                 Style::default().fg(Color::White)

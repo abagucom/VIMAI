@@ -90,7 +90,7 @@ impl SidebarPlugin for ExplorerPlugin {
     }
 
     fn icon(&self) -> &'static str {
-        "📁"
+        "▣"
     }
 
     fn command_label(&self) -> String {
@@ -119,11 +119,11 @@ impl SidebarPlugin for ExplorerPlugin {
                 let indent = "  ".repeat(visual_depth);
                 let is_multi_selected = !item.is_dir && self.selected_files.contains(&item.path);
                 let icon = if item.is_dir {
-                    if self.expanded.contains(&item.path) { "▾ 📁 " } else { "▸ 📁 " }
+                    if self.expanded.contains(&item.path) { "▾ ▣ " } else { "▸ ▣ " }
                 } else if is_multi_selected {
-                    "✓ 📄 "
+                    "✓ ▤ "
                 } else {
-                    "  📄 "
+                    "  ▤ "
                 };
                 let git_badge = if let Some(ref st) = item.git_status {
                     format!(" [{}]", st)
@@ -183,7 +183,7 @@ impl SidebarPlugin for ExplorerPlugin {
                 let indent = "  ".repeat(visual_depth);
                 let is_multi_selected = !item.is_dir && self.selected_files.contains(&item.path);
                 let (check_span, icon_text) = if item.is_dir {
-                    let dir_icon = if self.expanded.contains(&item.path) { "▾ 📁 " } else { "▸ 📁 " };
+                    let dir_icon = if self.expanded.contains(&item.path) { "▾ ▣ " } else { "▸ ▣ " };
                     (None, dir_icon)
                 } else if is_multi_selected {
                     (
@@ -191,10 +191,10 @@ impl SidebarPlugin for ExplorerPlugin {
                             "✓ ",
                             apply_sel_bg(Style::default().fg(accent).add_modifier(Modifier::BOLD)),
                         )),
-                        "📄 ",
+                        "▤ ",
                     )
                 } else {
-                    (None, "  📄 ")
+                    (None, "  ▤ ")
                 };
 
                 let marker_style = apply_sel_bg(if is_selected {

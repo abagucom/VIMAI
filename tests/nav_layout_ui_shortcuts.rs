@@ -58,7 +58,7 @@ fn test_nav_layout_ui_rendering_and_metadata() {
     let plugin = app.sidebar_host.get_plugin("layout").unwrap();
     assert_eq!(plugin.id(), "layout");
     assert_eq!(plugin.label(), "layout");
-    assert_eq!(plugin.icon(), "🪟");
+    assert_eq!(plugin.icon(), "◫");
 }
 
 #[test]

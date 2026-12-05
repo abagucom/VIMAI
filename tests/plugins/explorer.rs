@@ -251,17 +251,17 @@ fn explorer_renders_workspace_header_and_root_folder_with_icon() {
 
     // Line 0: WORKSPACE header (no folder icon)
     assert!(lines[0].contains("WORKSPACE"));
-    assert!(!lines[0].contains("📁"));
+    assert!(!lines[0].contains("▣"));
 
-    // Line 1: Root folder with 📁 icon and folder name
-    assert!(lines[1].contains("📁"));
+    // Line 1: Root folder with ▣ icon and folder name
+    assert!(lines[1].contains("▣"));
     let root_name = dir.path().file_name().unwrap().to_string_lossy();
     assert!(lines[1].contains(&*root_name));
 
-    // Lines inside root folder: src directory with 📁 icon
-    assert!(lines.iter().any(|l| l.contains("📁 src")));
-    // File inside root folder: Cargo.toml with 📄 icon
-    assert!(lines.iter().any(|l| l.contains("📄 Cargo.toml")));
+    // Lines inside root folder: src directory with ▣ icon
+    assert!(lines.iter().any(|l| l.contains("▣ src")));
+    // File inside root folder: Cargo.toml with ▤ icon
+    assert!(lines.iter().any(|l| l.contains("▤ Cargo.toml")));
 }
 
 #[test]
@@ -276,7 +276,7 @@ fn explorer_resolves_workspace_folder_name_from_env_or_cargo() {
     let lines = plugin.render_lines(40);
 
     // Root folder should resolve "workspace" to "vimai" from Cargo.toml
-    assert!(lines[1].contains("📁 vimai"));
+    assert!(lines[1].contains("▣ vimai"));
 }
 
 // ──── handle_key folder navigation tests ─────────────────────────────────────
@@ -854,8 +854,8 @@ fn explorer_multi_select_space_shift_esc_and_compare_shortcut() {
 
     // Render lines & styled lines display checkmark marker
     let lines = plugin.render_lines(40);
-    assert!(lines.iter().any(|l| l.contains("✓ 📄 alpha.txt")));
-    assert!(lines.iter().any(|l| l.contains("✓ 📄 beta.txt")));
+    assert!(lines.iter().any(|l| l.contains("✓ ▤ alpha.txt")));
+    assert!(lines.iter().any(|l| l.contains("✓ ▤ beta.txt")));
     let styled = plugin.render_styled_lines(40);
     assert!(styled.iter().any(|l| l.spans.iter().any(|s| s.content.contains("✓"))));
 

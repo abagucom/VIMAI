@@ -675,7 +675,7 @@ fn tall_flow_card_renders_prompt_policy_and_summary_without_duplication() {
         "c1",
         "Tall Card",
         "",
-        "🧩",
+        "◈",
         ExecutionKind::Sequential,
         "Policy rule",
         "UniqueSummaryLine",

@@ -115,7 +115,7 @@ impl SidebarPlugin for SearchPlugin {
     }
 
     fn icon(&self) -> &'static str {
-        "🔍"
+        "⌕"
     }
 
     fn command_label(&self) -> String {

@@ -51,7 +51,7 @@ fn test_nav_aicoder_ui_rendering_and_metadata() {
     let plugin = app.sidebar_host.get_plugin("aicoder").unwrap();
     assert_eq!(plugin.id(), "aicoder");
     assert_eq!(plugin.label(), "aicoder");
-    assert_eq!(plugin.icon(), "🤖");
+    assert_eq!(plugin.icon(), "✦");
 }
 
 #[test]

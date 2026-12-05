@@ -47,7 +47,7 @@ fn test_nav_command_palette_ui_rendering_and_metadata() {
     let plugin = app.sidebar_host.get_plugin("command_palette").unwrap();
     assert_eq!(plugin.id(), "command_palette");
     assert_eq!(plugin.label(), "command_palette");
-    assert_eq!(plugin.icon(), "⚙️");
+    assert_eq!(plugin.icon(), "⌘");
 }
 
 #[test]

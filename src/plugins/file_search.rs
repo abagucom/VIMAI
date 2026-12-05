@@ -69,7 +69,7 @@ impl SidebarPlugin for FileSearchPlugin {
     }
 
     fn icon(&self) -> &'static str {
-        "📄"
+        "▤"
     }
 
     fn command_label(&self) -> String {

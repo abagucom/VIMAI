@@ -167,7 +167,7 @@ pub fn verify_ui_clicks(app: &mut VimaiApp) {
     assert!(!explorer_lines.iter().any(|l| l.contains("+ New Folder")));
     assert!(!explorer_lines.iter().any(|l| l.contains("🗑 Delete")));
     assert!(!explorer_lines.iter().any(|l| l.contains("↺ Restore Deleted")));
-    assert!(!explorer_lines.iter().any(|l| l.contains("📁 Open Folder")));
+    assert!(!explorer_lines.iter().any(|l| l.contains("▣ Open Folder")));
     assert!(!explorer_lines
         .iter()
         .any(|l| l.contains("＋ Add Folder to Workspace")));

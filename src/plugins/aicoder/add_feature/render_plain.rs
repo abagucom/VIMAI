@@ -75,11 +75,11 @@ pub fn render_lines(
             let is_active = wf.current_stage == Some(i);
 
             let status_badge = if is_done {
-                "[✔ COMPLETE]"
+                "[✓ COMPLETE]"
             } else if is_active {
-                "[⚡ RUNNING]"
+                "[◉ RUNNING]"
             } else {
-                "[⏳ PENDING]"
+                "[◷ PENDING]"
             };
 
             let sel_marker = if is_selected { "> " } else { "  " };

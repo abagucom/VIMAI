@@ -293,7 +293,7 @@ impl AiCoderPlugin {
             }
             AiCoderSection::AddFlow => {
                 self.custom_flow_workflow.execute_pipeline(&self.client, target_file);
-                self.status = "Add Flow Pipeline Executed ✅".to_string();
+                self.status = "Add Flow Pipeline Executed ✓".to_string();
                 if let Some(ref res) = self.custom_flow_workflow.last_execution_result {
                     self.set_response(res.clone());
                 }
@@ -596,13 +596,17 @@ pub fn clean_chat_response(raw: &str) -> String {
     for line in raw.lines() {
         let trimmed = line.trim();
         if trimmed.starts_with("### AI Agent Execution")
+            || trimmed.starts_with("◎ User Task:")
             || trimmed.starts_with("🎯 User Task:")
             || trimmed.starts_with("Context Target:")
+            || trimmed.starts_with("▤ Autonomous Execution Plan:")
             || trimmed.starts_with("📋 Autonomous Execution Plan:")
             || trimmed.starts_with("1. [Analyzed]")
             || trimmed.starts_with("2. [Refactored]")
             || trimmed.starts_with("3. [Verified]")
+            || trimmed.starts_with("◈ Applied Changes:")
             || trimmed.starts_with("💻 Applied Changes:")
+            || trimmed.starts_with("✓ Status: Agent task successfully completed.")
             || trimmed.starts_with("✅ Status: Agent task successfully completed.")
         {
             continue;
@@ -833,7 +837,7 @@ impl SidebarPlugin for AiCoderPlugin {
     }
 
     fn icon(&self) -> &'static str {
-        "🤖"
+        "✦"
     }
 
     fn command_label(&self) -> String {
@@ -846,7 +850,7 @@ impl SidebarPlugin for AiCoderPlugin {
         let sep = "─".repeat(max_w.min(50));
 
         let mut lines = Vec::new();
-        let header = format!("🤖 AI Coder ({})", self.client.model);
+        let header = format!("✦ AI Coder ({})", self.client.model);
         for h_line in wrap_text_line(&header, max_w) {
             lines.push(h_line);
         }
@@ -1024,7 +1028,7 @@ impl SidebarPlugin for AiCoderPlugin {
 
         let mut lines = Vec::new();
         lines.push(Line::from(vec![
-            Span::styled("🤖 AI Coder ", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+            Span::styled("✦ AI Coder ", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("({})", self.client.model), Style::default().fg(muted_fg)),
         ]));
         let status_str = format!("Status: {}", self.status);

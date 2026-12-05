@@ -20,13 +20,13 @@ impl CardStatus {
             CardStatus::Pending | CardStatus::Queued => ("", Color::Blue),
             CardStatus::Running { progress } => {
                 if *progress > 80 {
-                    ("[⚡ FINALIZING]", Color::Yellow)
+                    ("[◉ FINALIZING]", Color::Yellow)
                 } else {
-                    ("[⚡ RUNNING]", Color::Yellow)
+                    ("[◉ RUNNING]", Color::Yellow)
                 }
             }
-            CardStatus::Complete => ("[✔ COMPLETE]", Color::Green),
-            CardStatus::Failed => ("[✖ FAILED]", Color::Red),
+            CardStatus::Complete => ("[✓ COMPLETE]", Color::Green),
+            CardStatus::Failed => ("[✕ FAILED]", Color::Red),
             CardStatus::Disabled => ("[⊘ DISABLED]", Color::Green),
         }
     }
@@ -52,7 +52,7 @@ impl ExecutionKind {
     pub fn label(&self) -> &'static str {
         match self {
             ExecutionKind::Sequential => "⚙ SEQUENTIAL",
-            ExecutionKind::Parallel => "⚡ PARALLEL",
+            ExecutionKind::Parallel => "✶ PARALLEL",
         }
     }
 
@@ -100,9 +100,9 @@ impl CardKind {
 
     pub fn default_icon(&self) -> &'static str {
         match self {
-            CardKind::Task => "🧩",
-            CardKind::Condition => "🔀",
-            CardKind::Loop => "🔄",
+            CardKind::Task => "◈",
+            CardKind::Condition => "⇄",
+            CardKind::Loop => "↻",
         }
     }
 

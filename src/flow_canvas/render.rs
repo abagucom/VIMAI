@@ -528,7 +528,7 @@ fn render_material_card(
         vp.stamp(grid, cx + 2, gy1, &sub_text, sub_style, row1_limit);
 
         if let Some(ref sched) = card.schedule {
-            let sched_text = format!("⏰ [{}]", sched);
+            let sched_text = format!("◷ [{}]", sched);
             let sched_style = Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD);
             let sx = row1_limit - sched_text.width() as i32;
             if sx > cx + sub_text.width() as i32 + 2 {
@@ -893,7 +893,7 @@ fn render_loop_container_body(
                 vp.stamp(grid, px, gy1, &p_text, Style::default().fg(Color::Green).add_modifier(Modifier::BOLD), row1_limit);
             }
         } else if let Some(ref sched) = card.schedule {
-            let sched_text = format!("⏰ [{}]", sched);
+            let sched_text = format!("◷ [{}]", sched);
             let sx = row1_limit - sched_text.width() as i32;
             if sx > text_end_x.min(row1_limit) {
                 vp.stamp(grid, sx, gy1, &sched_text, Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD), row1_limit);
@@ -1276,18 +1276,18 @@ fn render_bottom_panel(
             &card.policy
         };
         let files_info = if !card.files.is_empty() {
-            format!(" • 📁 Files: [{}]", card.files.join(", "))
+            format!(" • ▣ Files: [{}]", card.files.join(", "))
         } else {
             String::new()
         };
         let cron_info = if let Some(ref sched) = card.schedule {
-            format!(" • ⏰ Cron: [{}]", sched)
+            format!(" • ◷ Cron: [{}]", sched)
         } else {
             String::new()
         };
         let container_info = if card.is_loop_container() {
             let state = if card.is_collapsed { "collapsed" } else { "expanded" };
-            format!(" • 🔁 {} inner ({})", card.inner_cards.len(), state)
+            format!(" • ↻ {} inner ({})", card.inner_cards.len(), state)
         } else if let Some(parent_id) = canvas.parent_loop_id_of(&card.id) {
             let parent_title = canvas
                 .get_card(&parent_id)
@@ -1310,7 +1310,7 @@ fn render_bottom_panel(
             String::new()
         };
         let session_info = if let Some(session_label) = canvas.incoming_link_session_summary(&card.id) {
-            format!(" • 🔗 {}", session_label)
+            format!(" • ⊕ {}", session_label)
         } else {
             String::new()
         };
@@ -1341,7 +1341,7 @@ fn render_bottom_panel(
         );
     } else {
         let sched_info = if let Some(ref s) = canvas.pipeline_schedule {
-            format!(" • ⏰ Scheduled: {}", s)
+            format!(" • ◷ Scheduled: {}", s)
         } else {
             String::new()
         };

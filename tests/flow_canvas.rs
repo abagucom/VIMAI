@@ -57,7 +57,7 @@ fn test_material_card_geometry_and_hit_testing() {
         "test_card",
         "Test Title",
         "Worker Subtitle",
-        "⚡",
+        "✶",
         ExecutionKind::Parallel,
         "Zero panic policy",
         "Unit result summary",
@@ -581,7 +581,7 @@ fn test_card_border_colors_by_status_and_disabled() {
         "test_card",
         "Test Title",
         "Worker Subtitle",
-        "⚡",
+        "✶",
         ExecutionKind::Parallel,
         "Zero panic policy",
         "Unit result summary",
@@ -1352,18 +1352,18 @@ fn test_flow_canvas_user_customizations_suite() {
     assert!(!top_lines.contains("[New Flow (N)]"));
     assert!(!top_lines.contains("[Esc]"));
     assert!(!top_lines.contains("▶"));
-    assert!(!top_lines.contains("🔗"));
+    assert!(!top_lines.contains("⊕"));
     assert!(!top_lines.contains("✂"));
     assert!(!top_lines.contains("🗑"));
-    assert!(!top_lines.contains("🔍"));
-    assert!(!top_lines.contains("🔀"));
-    assert!(!top_lines.contains("🔄"));
+    assert!(!top_lines.contains("⌕"));
+    assert!(!top_lines.contains("⇄"));
+    assert!(!top_lines.contains("↻"));
     assert!(!top_lines.contains("✏"));
     assert!(!top_lines.contains("✕"));
 
     // 3. Icon left of name (say Card 1 / Specification) is removed
-    assert!(!full_text.contains("🎯 Feature Specification"));
-    assert!(!full_text.contains("📦 Code Implementation"));
+    assert!(!full_text.contains("◎ Feature Specification"));
+    assert!(!full_text.contains("▣ Code Implementation"));
     assert!(full_text.contains("Feature Specification"));
     assert!(full_text.contains("Code Implementation"));
 

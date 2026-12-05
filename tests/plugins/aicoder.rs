@@ -15,7 +15,7 @@ fn aicoder_plugin_metadata() {
 
     assert_eq!(plugin.id(), "aicoder");
     assert_eq!(plugin.label(), "aicoder");
-    assert_eq!(plugin.icon(), "🤖");
+    assert_eq!(plugin.icon(), "✦");
     assert_eq!(plugin.command_label(), "AI Coder");
     assert_eq!(plugin.selected_index(), Some(0));
 }
@@ -244,7 +244,7 @@ fn aicoder_renders_lines_and_styled_lines() {
     plugin.execute_by_index(1, &cfg);
 
     let lines = plugin.render_lines(40);
-    assert!(lines.iter().any(|l| l.contains("🤖 AI Coder")));
+    assert!(lines.iter().any(|l| l.contains("✦ AI Coder")));
     assert!(lines.iter().any(|l| l.contains("[1] Flow") || l.contains("[1] Add Flow")));
     assert!(lines.iter().any(|l| l.contains("[2] Summarize")));
     assert!(lines.iter().any(|l| l.contains("[3] Explain")));

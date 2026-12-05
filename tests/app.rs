@@ -201,7 +201,7 @@ fn resolve_sidebar_nav_icon_known_ids() {
     let icon2 = VimaiApp::resolve_sidebar_nav_icon("git");
     assert!(!icon2.is_empty());
     let icon3 = VimaiApp::resolve_sidebar_nav_icon("aicoder");
-    assert_eq!(icon3, "🤖");
+    assert_eq!(icon3, "✦");
 }
 
 // ──── build_sidebar_navigation_lines ─────────────────────────────────────────

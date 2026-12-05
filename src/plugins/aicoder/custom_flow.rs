@@ -1380,7 +1380,7 @@ fn execute_condition_card(
     (
         format!(
             "### Condition Evaluation: {}\n\n\
-            🤖 Logic: Prompt Evaluation\n\
+            ✦ Logic: Prompt Evaluation\n\
             Query: {}\n\
             Assessment:\n{}",
             decision, effective_prompt, raw_res
@@ -1423,7 +1423,7 @@ fn execute_task_card(
     (
         format!(
             "### Task Execution: [COMPLETED]\n\n\
-            🤖 Agent: Autonomous Execution\n\
+            ✦ Agent: Autonomous Execution\n\
             Prompt: {}\n\n\
             Result:\n{}",
             effective_prompt, res
@@ -1548,7 +1548,7 @@ fn execute_loop_card(
     };
     let response = format!(
         "### Loop Execution: [COMPLETED]\n\n\
-        🤖 Logic: Prompt Iteration\n\
+        ✦ Logic: Prompt Iteration\n\
         Task: {}\n\n\
         Iterations Summary:\n{}{}",
         effective_prompt, raw_res, inner_section

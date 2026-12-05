@@ -521,7 +521,7 @@ impl VimaiApp {
                     } else {
                         String::new()
                     };
-                    let icon = if theme.screen_reader { "" } else { "📁 " };
+                    let icon = if theme.screen_reader { "" } else { "▣ " };
                     let style = if is_selected {
                         theme.selected_list_row_style()
                     } else {
@@ -603,7 +603,7 @@ impl VimaiApp {
                     } else {
                         String::new()
                     };
-                    let icon = if theme.screen_reader { "" } else { "📄 " };
+                    let icon = if theme.screen_reader { "" } else { "▤ " };
                     let style = if is_selected {
                         theme.selected_list_row_style()
                     } else {

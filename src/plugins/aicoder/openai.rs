@@ -312,14 +312,14 @@ impl DummyOpenAiClient {
             AiCoderSection::Summarize => {
                 format!(
                     "### Summary for `{}` [{}]\n\n\
-                    📌 Overview:\n\
+                    ◈ Overview:\n\
                     {}\
                     This module encapsulates the core logic and interface for {}.\n\n\
-                    🏛️ Architecture & Key Components:\n\
+                    ◫ Architecture & Key Components:\n\
                     • Key symbols: {}\n\
                     • Modular separation of data representation and behavior.\n\
                     • Error propagation and clean lifecycle management.\n\n\
-                    🔄 Execution Flow:\n\
+                    ↻ Execution Flow:\n\
                     1. Initializes internal state and environment parameters.\n\
                     2. Dispatches and processes domain operations.\n\
                     3. Produces synchronized results for caller subsystems.",
@@ -330,14 +330,14 @@ impl DummyOpenAiClient {
                 format!(
                     "### Code Explanation for `{}` [{}]\n\n\
                     {}\
-                    🔍 Step-by-Step Walkthrough:\n\
+                    ⌕ Step-by-Step Walkthrough:\n\
                     1. Component Setup: Prepares state structures ({}) and sets defaults.\n\
                     2. Input Handling: Validates inputs and translates them into actions.\n\
                     3. Core Processing: Executes core logic safely ensuring memory and thread safety.\n\
                     4. Results: Returns structured values and error diagnostics.\n\n\
-                    ⚙️ Key Symbols:\n\
+                    ⚙ Key Symbols:\n\
                     • Identified: {}\n\n\
-                    ⚠️ Edge Cases & Boundary Handling:\n\
+                    ◆ Edge Cases & Boundary Handling:\n\
                     • Empty inputs and missing paths are guarded against.\n\
                     • Bounds checking prevents out-of-range indexing.",
                     file_name, self.model, history_context, identified_items, identified_items
@@ -376,9 +376,9 @@ impl DummyOpenAiClient {
                     .unwrap_or("How does this code work?");
                 format!(
                     "### Copilot Answer for `{}` [{}]\n\n\
-                    💬 Question: \"{}\"\n\n\
+                    ▸ Question: \"{}\"\n\n\
                     {}\
-                    💡 Explanation & Guidance:\n\
+                    ✦ Explanation & Guidance:\n\
                     • In `{}`: This module encapsulates the logic and definitions for {}.\n\
                     • Key symbols: {}.\n\
                     • Answer:\n\
@@ -400,12 +400,12 @@ impl DummyOpenAiClient {
                 };
                 format!(
                     "### Add Flow: `{}` [{}]\n\n\
-                    📌 Execution Context:\n\
+                    ◈ Execution Context:\n\
                     {}\
                     • Target: `{}`\n\n\
-                    🎯 Prompt:\n\
+                    ◎ Prompt:\n\
                     {}\n\n\
-                    ⚡ Execution Result:\n\
+                    ✦ Execution Result:\n\
                     Card task completed successfully with validated AST state and clean contracts.",
                     prompt_text, self.model, session_context, file_name, prompt_text
                 )
@@ -479,14 +479,14 @@ impl DummyOpenAiClient {
 
         format!(
             "### Feature Implementation for: \"{}\"\n\n\
-            📦 Architectural Structure & 300-Line Modular Breakdown:\n\
+            ▣ Architectural Structure & 300-Line Modular Breakdown:\n\
             • Source file partitioning: whenever logic exceeds 300 lines, it is broken down into modular files under 300 lines each.\n\
             • Structured modular components:\n\
               1. `{}_types.rs` (~110 lines): Core data contracts, configurations, and state types.\n\
               2. `{}_service.rs` (~230 lines): Primary business logic, pipeline orchestration, and validation.\n\
               3. `{}_handlers.rs` (~160 lines): Command processing, event dispatchers, and state transitions.\n\
               4. `{}_utils.rs` (~80 lines): Helper routines, formatting, and mathematical bounds.\n\n\
-            💻 Core Implementation Snippet:\n\
+            ▤ Core Implementation Snippet:\n\
             ```rust\n\
             // Module: {}_service.rs (strict <300 lines limit)\n\
             pub struct FeatureService;\n\
@@ -497,7 +497,7 @@ impl DummyOpenAiClient {
                 }}\n\
             }}\n\
             ```\n\n\
-            ✅ Status: Feature implemented cleanly across modular files under 300 lines each.",
+            ✓ Status: Feature implemented cleanly across modular files under 300 lines each.",
             user_prompt, slug, slug, slug, slug, slug, user_prompt
         )
     }
@@ -532,7 +532,7 @@ impl DummyOpenAiClient {
                 }}\n\
             }}\n\
             ```\n\n\
-            ✅ Status: Unit tests added and verified within the active session.",
+            ✓ Status: Unit tests added and verified within the active session.",
             user_prompt, user_prompt
         )
     }
@@ -544,7 +544,7 @@ impl DummyOpenAiClient {
     ) -> String {
         format!(
             "### Completeness & Coding Standards Audit (New Session)\n\n\
-            🔍 Verification Audit for \"{}\":\n\n\
+            ⌕ Verification Audit for \"{}\":\n\n\
             1. Feature Ask Completeness:\n\
             • [PASS] User specification (\"{}\") is fully implemented with zero omissions.\n\
             • [PASS] Multi-file architecture ensures all files remain strictly under 300 lines.\n\n\
@@ -553,7 +553,7 @@ impl DummyOpenAiClient {
             • [PASS] Naming conventions, visibility specifiers (`pub`), and consistent module exports.\n\
             • [PASS] Zero memory safety concerns (100% safe Rust, no unsafe blocks).\n\
             • [PASS] Documentation integrity preserved; comments and public docstrings updated.\n\n\
-            ✅ Status: Ask is completely fulfilled and complies 100% with existing codebase standards.",
+            ✓ Status: Ask is completely fulfilled and complies 100% with existing codebase standards.",
             user_prompt, user_prompt
         )
     }
@@ -565,7 +565,7 @@ impl DummyOpenAiClient {
     ) -> String {
         format!(
             "### Test Coverage & Resource-Intensive Mocking Audit (New Session)\n\n\
-            🧪 Exhaustive Test Coverage & Mocking Report for \"{}\":\n\n\
+            ◇ Exhaustive Test Coverage & Mocking Report for \"{}\":\n\n\
             1. Function & Method Coverage:\n\
             • [PASS] Every public and private function/method has dedicated unit test cases.\n\
             • [PASS] Constructor, lifecycle, destructor, and transformation routines verified.\n\n\
@@ -577,7 +577,7 @@ impl DummyOpenAiClient {
             • [MOCK VERIFIED - CPU]: Heavy computational routines & crypto cycles mocked with synthetic test fixtures.\n\
             • [MOCK VERIFIED - VRAM]: Hardware GPU and tensor memory mocked via synthetic device handles without hardware allocation.\n\
             • [MOCK VERIFIED - Bandwidth]: Third-party HTTP/REST/WebSocket APIs mocked via isolated local mock transports.\n\n\
-            ✅ Status: Ample test cases exist for every function, method, and branch with complete mocking of resource-heavy dependencies.",
+            ✓ Status: Ample test cases exist for every function, method, and branch with complete mocking of resource-heavy dependencies.",
             user_prompt
         )
     }

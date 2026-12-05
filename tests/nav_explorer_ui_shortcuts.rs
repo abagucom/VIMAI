@@ -49,7 +49,7 @@ fn test_nav_explorer_ui_rendering_and_metadata() {
     let plugin = app.sidebar_host.get_plugin("explorer").unwrap();
     assert_eq!(plugin.id(), "explorer");
     assert_eq!(plugin.label(), "explorer");
-    assert_eq!(plugin.icon(), "📁");
+    assert_eq!(plugin.icon(), "▣");
 }
 
 #[test]

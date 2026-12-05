@@ -140,11 +140,11 @@ pub fn render_styled_lines(
             let is_active = wf.current_stage == Some(i);
 
             let (badge_text, badge_color) = if is_done {
-                ("[✔ COMPLETE]", Color::Green)
+                ("[✓ COMPLETE]", Color::Green)
             } else if is_active {
-                ("[⚡ RUNNING]", Color::Yellow)
+                ("[◉ RUNNING]", Color::Yellow)
             } else {
-                ("[⏳ PENDING]", muted)
+                ("[◷ PENDING]", muted)
             };
 
             let sel_color = if is_selected { Color::Cyan } else { Color::White };

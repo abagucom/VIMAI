@@ -46,7 +46,7 @@ fn test_nav_git_ui_rendering_and_metadata() {
     let plugin = app.sidebar_host.get_plugin("git").unwrap();
     assert_eq!(plugin.id(), "git");
     assert_eq!(plugin.label(), "git");
-    assert_eq!(plugin.icon(), "🌿");
+    assert_eq!(plugin.icon(), "⎇");
 }
 
 #[test]

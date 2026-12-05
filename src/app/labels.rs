@@ -447,14 +447,14 @@ impl VimaiApp {
 
     pub fn resolve_sidebar_nav_icon(id: &str) -> &'static str {
         match id {
-            "explorer" => "📁",
-            "search" => "🔍",
-            "file_search" => "📄",
-            "git" => "🌿",
-            "aicoder" => "🤖",
-            "layout" => "🪟",
-            "command_palette" => "⚙️",
-            _ => "📌",
+            "explorer" => "▣",
+            "search" => "⌕",
+            "file_search" => "▤",
+            "git" => "⎇",
+            "aicoder" => "✦",
+            "layout" => "◫",
+            "command_palette" => "⌘",
+            _ => "◈",
         }
     }
 
@@ -882,6 +882,33 @@ impl VimaiApp {
         let nav_area = sidebar_chunks[1];
 
         (icons_area, nav_area, panes_area)
+    }
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::VimaiApp;
+    use std::collections::HashSet;
+    use unicode_width::UnicodeWidthStr;
+
+    #[test]
+    fn sidebar_nav_icons_are_modern_monochrome_single_cell_and_distinct() {
+        let ids = VimaiApp::builtin_plugin_ids();
+        let mut seen = HashSet::new();
+        for id in ids {
+            let icon = VimaiApp::resolve_sidebar_nav_icon(id);
+            assert!(!icon.is_empty(), "icon for {id} must be non-empty");
+            assert!(
+                !icon.contains('\u{fe0f}'),
+                "icon for {id} must not use variation selector"
+            );
+            assert_eq!(
+                icon.width(),
+                1,
+                "icon '{icon}' for {id} must have monospace cell width 1"
+            );
+            assert!(seen.insert(icon), "duplicate icon '{icon}' for {id}");
+        }
     }
 }
 

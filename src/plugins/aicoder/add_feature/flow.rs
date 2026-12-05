@@ -25,7 +25,7 @@ impl ProcessIsland {
                 stage: AddFeatureStage::Implementation,
                 index: 0,
                 id_tag: "Stage-01 [Impl]",
-                title: "📦 S1.1: Feature Implementation (<300L)",
+                title: "▣ S1.1: Feature Implementation (<300L)",
                 session_label: "Session 1 (Turn 1) • New Context",
                 policy: "Partition logic exceeding 300L into cohesive submodules",
                 output_summary: "4 Modular Files (<300L each) • Safe abstractions",
@@ -36,7 +36,7 @@ impl ProcessIsland {
                 stage: AddFeatureStage::UnitTestsInSession,
                 index: 1,
                 id_tag: "Stage-02 [Tests]",
-                title: "🧪 S1.2: Unit Tests (Same Session)",
+                title: "◇ S1.2: Unit Tests (Same Session)",
                 session_label: "Session 1 (Turn 2) • In-Session Context",
                 policy: "Add unit tests in the same active session",
                 output_summary: "3 Test Suites • State transitions & edge cases",
@@ -47,7 +47,7 @@ impl ProcessIsland {
                 stage: AddFeatureStage::CompletenessVerification,
                 index: 2,
                 id_tag: "Stage-03 [Verify]",
-                title: "🔍 S2.1: Completeness & Standards Audit",
+                title: "⌕ S2.1: Completeness & Standards Audit",
                 session_label: "Session 2 (Turn 1) • New Session Handshake",
                 policy: "Audit requirement fulfillment & repository conventions",
                 output_summary: "5/5 PASS • Safe Rust, Result/Option, Zero unwrap",
@@ -58,7 +58,7 @@ impl ProcessIsland {
                 stage: AddFeatureStage::TestCoverageAudit,
                 index: 3,
                 id_tag: "Stage-04 [MockAudit]",
-                title: "🛡️ S3.1: Branch Coverage & Resource Mocking",
+                title: "◆ S3.1: Branch Coverage & Resource Mocking",
                 session_label: "Session 3 (Turn 1) • New Session Handshake",
                 policy: "Ample tests for every method/branch + Mock heavy APIs",
                 output_summary: "100% Branch Coverage • RAM/CPU/VRAM/Network Mocked",
@@ -181,11 +181,11 @@ pub fn flowing_progress_bar(width: usize, percent: usize, tick: usize) -> (Strin
     }
 
     let status = if percent >= 100 {
-        "100% [✔ Pipeline Complete]".to_string()
+        "100% [✓ Pipeline Complete]".to_string()
     } else if percent > 0 {
         format!("{}% [{} Flowing Active]", percent, spinner)
     } else {
-        "0% [⏳ In Queue]".to_string()
+        "0% [◷ In Queue]".to_string()
     };
 
     (bar, status)

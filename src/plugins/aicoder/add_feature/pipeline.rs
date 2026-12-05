@@ -139,7 +139,7 @@ pub fn execute_pipeline(
     wf.current_stage = None;
     wf.active_tab = 1; // Default directly to Session 1
     wf.selected_island = 0;
-    wf.status = "Add Feature Pipeline Completed ✅".to_string();
+    wf.status = "Add Feature Pipeline Completed ✓".to_string();
 }
 
 /// Appends a new conversational request turn to the currently active session,
@@ -207,5 +207,5 @@ pub fn execute_turn(
     }
 
     wf.is_completed = true;
-    wf.status = format!("Follow-up added to Session {} ✅", wf.active_tab);
+    wf.status = format!("Follow-up added to Session {} ✓", wf.active_tab);
 }

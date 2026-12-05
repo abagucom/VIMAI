@@ -161,7 +161,7 @@ impl SidebarPlugin for CommandPalettePlugin {
     }
 
     fn icon(&self) -> &'static str {
-        "⚙️"
+        "⌘"
     }
 
     fn command_label(&self) -> String {
