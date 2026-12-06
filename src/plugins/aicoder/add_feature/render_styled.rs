@@ -245,68 +245,15 @@ pub fn render_styled_lines(
 
     // ── Modern Input Field (at bottom, ChatGPT style) ─────────────────────────
     lines.push(Line::from(Span::styled(sep, Style::default().fg(border_fg))));
-    if input.is_empty() && !is_editing {
-        lines.push(Line::from(Span::styled(
-            "Describe a feature to build...",
-            Style::default().fg(muted),
-        )));
-    } else {
-        let prompt_width = max_w.saturating_sub(2).max(10);
-        let visual_lines = crate::plugins::aicoder::compute_prompt_visual_lines(input, prompt_width);
-        let (cursor_line, cursor_col) = crate::plugins::aicoder::find_cursor_visual_pos(&visual_lines, cursor);
-        for (idx, v_line) in visual_lines.iter().enumerate() {
-            let prefix = if idx == 0 { "> " } else { "  " };
-            let mut spans = Vec::new();
-            spans.push(Span::styled(
-                prefix,
-                if is_editing {
-                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(Color::White)
-                },
-            ));
-
-            if is_editing && idx == cursor_line {
-                let chars: Vec<char> = v_line.text.chars().collect();
-                let before: String = chars.iter().take(cursor_col).collect();
-                if !before.is_empty() {
-                    spans.push(Span::styled(
-                        before,
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-                    ));
-                }
-                if cursor_col < chars.len() {
-                    let c = chars[cursor_col];
-                    let after: String = chars.iter().skip(cursor_col + 1).collect();
-                    spans.push(Span::styled(
-                        c.to_string(),
-                        Style::default().fg(Color::Black).bg(Color::Yellow).add_modifier(Modifier::BOLD),
-                    ));
-                    if !after.is_empty() {
-                        spans.push(Span::styled(
-                            after,
-                            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-                        ));
-                    }
-                } else {
-                    spans.push(Span::styled(
-                        "_",
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-                    ));
-                }
-            } else {
-                spans.push(Span::styled(
-                    v_line.text.clone(),
-                    if is_editing {
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(Color::White)
-                    },
-                ));
-            }
-            lines.push(Line::from(spans));
-        }
-    }
+    crate::ui::push_wrapped_prompt_input_lines(
+        &mut lines,
+        input,
+        is_editing,
+        cursor,
+        max_w,
+        "Describe a feature to build...",
+        muted,
+    );
 
     lines
 }

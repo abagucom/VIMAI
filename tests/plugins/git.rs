@@ -271,3 +271,19 @@ fn run_git_push_does_not_panic_on_non_git_dir() {
     let res = run_git_push(dir.path());
     assert!(res.is_err());
 }
+
+#[test]
+fn git_plugin_renders_and_initializes() {
+    let dir = tempdir().unwrap();
+    let plugin = GitPlugin::new(dir.path());
+    assert_eq!(plugin.id(), "git");
+    let lines = plugin.render_lines(40);
+    assert!(!lines.is_empty());
+    assert!(lines.iter().any(|l| l.contains("Branch:")));
+    assert!(lines.iter().any(|l| l.contains("[Stage All]")));
+    assert!(lines.iter().any(|l| l.contains("[Unstage All]")));
+    assert!(lines.iter().any(|l| l.contains("[Commit Changes]")));
+    assert!(lines.iter().any(|l| l.contains("[Checkout Existing Branch]")));
+    assert!(lines.iter().any(|l| l.contains("[Checkout New Branch]")));
+    assert!(lines.iter().any(|l| l.contains("[Git Push]")));
+}

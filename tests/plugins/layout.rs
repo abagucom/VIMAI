@@ -104,3 +104,45 @@ fn layout_plugin_word_wraps_at_narrow_width() {
     assert_eq!(plugin.handle_click(act_1_first_row + 1, &cfg), vec![SidebarCommand::SplitHorizontal]);
 }
 
+#[test]
+fn layout_plugin_navigation_and_actions() {
+    let mut plugin = LayoutPlugin::new();
+    let cfg = Config::default();
+
+    assert_eq!(plugin.id(), "layout");
+    assert_eq!(plugin.selected_index(), Some(0));
+
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected_index(), Some(1));
+
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected_index(), Some(0));
+
+    assert_eq!(
+        plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg),
+        vec![SidebarCommand::SplitVertical]
+    );
+    assert_eq!(
+        plugin.handle_key(KeyCode::Char('2'), KeyModifiers::empty(), &cfg),
+        vec![SidebarCommand::SplitHorizontal]
+    );
+    assert_eq!(
+        plugin.handle_key(KeyCode::Char('9'), KeyModifiers::empty(), &cfg),
+        vec![SidebarCommand::ResetLayout]
+    );
+
+    assert_eq!(plugin.render_lines(80).len(), 9);
+    let lines = plugin.render_lines(40);
+    assert_eq!(lines.len(), 10);
+    for line in &lines {
+        assert!(line.chars().count() <= 40, "Line exceeds width 40: {:?}", line);
+    }
+    assert!(lines[0].contains("Split Pane Vertically"));
+    assert!(lines[1].contains("Split Pane Horizontally"));
+    assert!(lines[2].contains("[Alt+Space]"));
+
+    assert_eq!(plugin.handle_click(1, &cfg), vec![SidebarCommand::SplitHorizontal]);
+    assert_eq!(plugin.handle_click(2, &cfg), vec![SidebarCommand::SplitHorizontal]);
+    assert_eq!(plugin.handle_click(3, &cfg), vec![SidebarCommand::ClosePane]);
+}
+

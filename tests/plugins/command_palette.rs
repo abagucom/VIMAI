@@ -223,6 +223,14 @@ fn command_palette_execute_accessibility_commands() {
     let cfg = Config::default();
     let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
     assert_eq!(
+        plugin.execute_by_index(2, &cfg),
+        vec![SidebarCommand::OpenExternalFolderPicker]
+    );
+    assert_eq!(
+        plugin.execute_by_index(4, &cfg),
+        vec![SidebarCommand::OpenWorkspacePicker]
+    );
+    assert_eq!(
         plugin.execute_by_index(13, &cfg),
         vec![SidebarCommand::ShowAccessibilityHelp]
     );
@@ -238,5 +246,13 @@ fn command_palette_execute_accessibility_commands() {
         plugin.execute_by_index(16, &cfg),
         vec![SidebarCommand::ToggleScreenReader]
     );
+    assert_eq!(
+        plugin.execute_by_index(17, &cfg),
+        vec![SidebarCommand::OpenFlowCanvas]
+    );
+    let lines = plugin.render_lines(40);
+    for label in ["New File", "New Folder", "Delete", "Restore Deleted", "Save Workspace"] {
+        assert!(lines.iter().any(|l| l.contains(label)));
+    }
 }
 

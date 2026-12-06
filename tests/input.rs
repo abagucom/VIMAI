@@ -1,6 +1,7 @@
 use crossterm::event::{KeyCode, KeyModifiers};
 use vimai::input::{
-    is_plain_text_input, key_to_pty_bytes, matches_any_binding, matches_key_combo, parse_key_combo,
+    is_chord_prefix, is_plain_text_input, key_to_pty_bytes, matches_any_binding, matches_chord,
+    matches_key_combo, parse_key_combo, KeyCombo,
 };
 
 #[test]
@@ -159,5 +160,28 @@ fn key_to_pty_bytes_unknown_returns_none() {
         key_to_pty_bytes(KeyCode::Null, KeyModifiers::empty()),
         None
     );
+}
+
+#[test]
+fn parse_and_match_chord() {
+    let binding = "ctrl+k ctrl+o";
+    let k1 = KeyCombo {
+        code: KeyCode::Char('k'),
+        modifiers: KeyModifiers::CONTROL,
+    };
+    let k2 = KeyCombo {
+        code: KeyCode::Char('o'),
+        modifiers: KeyModifiers::CONTROL,
+    };
+    let k_other = KeyCombo {
+        code: KeyCode::Char('c'),
+        modifiers: KeyModifiers::CONTROL,
+    };
+
+    assert!(is_chord_prefix(&[], k1, binding));
+    assert!(!is_chord_prefix(&[], k2, binding));
+    assert!(matches_chord(&[k1], k2, binding));
+    assert!(!matches_chord(&[k1], k_other, binding));
+    assert!(!matches_chord(&[], k2, binding));
 }
 

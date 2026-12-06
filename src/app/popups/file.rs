@@ -1,10 +1,9 @@
-use std::{
-    fs,
-    path::PathBuf,
-};
-use walkdir::WalkDir;
+use std::{fs, path::PathBuf};
+
+use crate::shared::walk_workspace_files;
 
 use super::super::types::{OpenFilePopup, VimaiApp};
+use super::suggestions::{clamp_selection_index, filter_path_suggestions};
 
 impl VimaiApp {
     pub fn show_open_file_popup(&mut self) {
@@ -29,32 +28,17 @@ impl VimaiApp {
     }
 
     pub fn filtered_file_suggestions(&self) -> Vec<PathBuf> {
-        if self.open_file_popup.input.trim().is_empty() {
-            self.open_file_popup.suggestions.clone()
-        } else {
-            let query = self.open_file_popup.input.trim().to_lowercase();
-            self.open_file_popup
-                .suggestions
-                .iter()
-                .filter(|p| p.to_string_lossy().to_lowercase().contains(&query))
-                .cloned()
-                .collect()
-        }
+        filter_path_suggestions(&self.open_file_popup.suggestions, &self.open_file_popup.input)
     }
 
     pub fn clamp_open_file_selection(&mut self) {
         let count = self.filtered_file_suggestions().len();
-        if count == 0 {
-            self.open_file_popup.selected_index = 0;
-        } else if self.open_file_popup.selected_index >= count {
-            self.open_file_popup.selected_index = count - 1;
-        }
+        clamp_selection_index(&mut self.open_file_popup.selected_index, count);
     }
 
     pub fn scan_file_suggestions(&self) -> Vec<PathBuf> {
         let mut files = Vec::new();
 
-        // 1. Files in current working directory
         if let Ok(entries) = fs::read_dir(&self.cwd) {
             for entry in entries.flatten() {
                 if let Ok(ft) = entry.file_type() {
@@ -69,28 +53,12 @@ impl VimaiApp {
             }
         }
 
-        // 2. Files in workspace roots (up to depth 5)
         for root in &self.workspace_roots {
-            for entry in WalkDir::new(root)
-                .max_depth(5)
-                .into_iter()
-                .filter_entry(|e| {
-                    let name = e.file_name().to_string_lossy();
-                    name != ".git"
-                        && name != "node_modules"
-                        && name != "target"
-                        && name != "dist"
-                        && !name.starts_with('.')
-                })
-                .flatten()
-            {
-                if entry.file_type().is_file() {
-                    let path = entry.path().to_path_buf();
-                    if !files.contains(&path) {
-                        files.push(path);
-                        if files.len() >= 60 {
-                            return files;
-                        }
+            for path in walk_workspace_files(root, 5, true) {
+                if !files.contains(&path) {
+                    files.push(path);
+                    if files.len() >= 60 {
+                        return files;
                     }
                 }
             }
@@ -103,8 +71,7 @@ impl VimaiApp {
         let filtered = self.filtered_file_suggestions();
 
         let target = if !self.open_file_popup.input.trim().is_empty() {
-            let input_str = self.open_file_popup.input.trim();
-            let input_path = PathBuf::from(input_str);
+            let input_path = PathBuf::from(self.open_file_popup.input.trim());
             if input_path.exists() {
                 if input_path.is_absolute() {
                     input_path

@@ -1,103 +1,82 @@
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
-use super::super::types::{RenamePopup, PRIMARY_PANE_ID, VimaiApp};
+use super::super::types::{RenamePopup, VimaiApp, PRIMARY_PANE_ID};
 
 impl VimaiApp {
-    pub fn show_rename_popup(&mut self, target: Option<PathBuf>, is_dir_hint: Option<bool>) {
-        let (resolved_target, is_dir) = if let Some(hint) = is_dir_hint {
-            if hint {
-                // Rename folder requested
-                let path = if let Some(p) = target {
-                    p
-                } else if self.focused == "sidebar" {
-                    if let Some(p) = self
-                        .sidebar_host
-                        .get_active_view()
-                        .and_then(|v| v.get_selected_path())
-                    {
-                        if p.is_dir() {
-                            p
-                        } else {
-                            p.parent().unwrap_or(&self.cwd).to_path_buf()
-                        }
-                    } else if let Some(ref active) = self.active_file {
-                        active.parent().unwrap_or(&self.cwd).to_path_buf()
-                    } else {
-                        self.workspace_roots
-                            .first()
-                            .cloned()
-                            .unwrap_or_else(|| self.cwd.clone())
-                    }
-                } else if let Some(ref active) = self.active_file {
-                    active.parent().unwrap_or(&self.cwd).to_path_buf()
-                } else {
-                    self.workspace_roots
-                        .first()
-                        .cloned()
-                        .unwrap_or_else(|| self.cwd.clone())
-                };
-                (path, true)
-            } else {
-                // Rename file requested
-                let path = if let Some(p) = target {
-                    p
-                } else if self.focused == "sidebar" {
-                    if let Some(p) = self
-                        .sidebar_host
-                        .get_active_view()
-                        .and_then(|v| v.get_selected_path())
-                    {
-                        if !p.is_dir() {
-                            p
-                        } else if let Some(ref active) = self.active_file {
-                            active.clone()
-                        } else {
-                            self.find_first_workspace_file().unwrap_or(p)
-                        }
-                    } else if let Some(ref active) = self.active_file {
-                        active.clone()
-                    } else {
-                        self.find_first_workspace_file()
-                            .unwrap_or_else(|| self.cwd.clone())
-                    }
-                } else if let Some(ref active) = self.active_file {
-                    active.clone()
-                } else {
-                    self.find_first_workspace_file()
-                        .unwrap_or_else(|| self.cwd.clone())
-                };
-                (path, false)
-            }
+    fn sidebar_selected_path(&self) -> Option<PathBuf> {
+        if self.focused == "sidebar" {
+            self.sidebar_host
+                .get_active_view()
+                .and_then(|v| v.get_selected_path())
         } else {
-            // No hint (e.g. F2 pressed)
-            let path = if let Some(p) = target {
-                p
-            } else if self.focused == "sidebar" {
-                if let Some(p) = self
-                    .sidebar_host
-                    .get_active_view()
-                    .and_then(|v| v.get_selected_path())
-                {
-                    p
-                } else if let Some(ref active) = self.active_file {
-                    active.clone()
-                } else {
-                    self.find_first_workspace_file()
-                        .unwrap_or_else(|| self.cwd.clone())
-                }
-            } else if let Some(ref active) = self.active_file {
-                active.clone()
-            } else {
-                self.find_first_workspace_file()
-                    .unwrap_or_else(|| self.cwd.clone())
-            };
-            let is_d = path.is_dir();
-            (path, is_d)
+            None
+        }
+    }
+
+    fn resolve_rename_target(
+        &self,
+        target: Option<PathBuf>,
+        is_dir_hint: Option<bool>,
+    ) -> (PathBuf, bool) {
+        let fallback_dir = || {
+            self.active_file
+                .as_ref()
+                .map(|a| a.parent().unwrap_or(&self.cwd).to_path_buf())
+                .or_else(|| self.workspace_roots.first().cloned())
+                .unwrap_or_else(|| self.cwd.clone())
+        };
+        let fallback_file = || {
+            self.active_file
+                .clone()
+                .or_else(|| self.find_first_workspace_file())
+                .unwrap_or_else(|| self.cwd.clone())
         };
 
+        match is_dir_hint {
+            Some(true) => {
+                let path = target.unwrap_or_else(|| match self.sidebar_selected_path() {
+                    Some(p) if p.is_dir() => p,
+                    Some(p) => p.parent().unwrap_or(&self.cwd).to_path_buf(),
+                    None => fallback_dir(),
+                });
+                (path, true)
+            }
+            Some(false) => {
+                let path = target.unwrap_or_else(|| match self.sidebar_selected_path() {
+                    Some(p) if !p.is_dir() => p,
+                    Some(p) => self
+                        .active_file
+                        .clone()
+                        .or_else(|| self.find_first_workspace_file())
+                        .unwrap_or(p),
+                    None => fallback_file(),
+                });
+                (path, false)
+            }
+            None => {
+                let path = target.unwrap_or_else(|| {
+                    self.sidebar_selected_path().unwrap_or_else(fallback_file)
+                });
+                let is_dir = path.is_dir();
+                (path, is_dir)
+            }
+        }
+    }
+
+    fn update_active_file_after_rename(&mut self, updated: &Path) {
+        self.active_file = Some(updated.to_path_buf());
+        self.file_watcher.watch_file(updated);
+        if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
+            let cmd = format!(":file {}\r:w\r", updated.display());
+            let _ = session.write_bytes(cmd.as_bytes());
+        }
+    }
+
+    pub fn show_rename_popup(&mut self, target: Option<PathBuf>, is_dir_hint: Option<bool>) {
+        let (resolved_target, is_dir) = self.resolve_rename_target(target, is_dir_hint);
         let initial_name = resolved_target
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
@@ -148,7 +127,6 @@ impl VimaiApp {
 
         let parent = old_path.parent().unwrap_or(&self.cwd);
         let new_path = parent.join(&new_name);
-
         if let Some(new_parent) = new_path.parent() {
             let _ = fs::create_dir_all(new_parent);
         }
@@ -160,29 +138,14 @@ impl VimaiApp {
             return;
         }
 
-        // Update active_file if renamed
-        if let Some(ref active) = self.active_file {
-            if active == &old_path {
-                self.active_file = Some(new_path.clone());
-                self.file_watcher.watch_file(&new_path);
-                if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
-                    let cmd = format!(":file {}\r:w\r", new_path.display());
-                    let _ = session.write_bytes(cmd.as_bytes());
-                }
-            } else if active.starts_with(&old_path) {
-                if let Ok(suffix) = active.strip_prefix(&old_path) {
-                    let updated = new_path.join(suffix);
-                    self.active_file = Some(updated.clone());
-                    self.file_watcher.watch_file(&updated);
-                    if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
-                        let cmd = format!(":file {}\r:w\r", updated.display());
-                        let _ = session.write_bytes(cmd.as_bytes());
-                    }
-                }
+        if let Some(active) = self.active_file.clone() {
+            if active == old_path {
+                self.update_active_file_after_rename(&new_path);
+            } else if let Ok(suffix) = active.strip_prefix(&old_path) {
+                self.update_active_file_after_rename(&new_path.join(suffix));
             }
         }
 
-        // Update workspace_roots if renamed
         for root in &mut self.workspace_roots {
             if root == &old_path {
                 *root = new_path.clone();
@@ -211,4 +174,3 @@ impl VimaiApp {
         None
     }
 }
-

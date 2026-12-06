@@ -1,3 +1,5 @@
+use crate::ui::apply_scroll_delta;
+
 use super::super::types::{AccessibilityHelpPopup, VimaiApp};
 
 impl VimaiApp {
@@ -27,43 +29,32 @@ impl VimaiApp {
         let lines_count = self.build_accessibility_help_lines().len();
         let visible_h = self.accessibility_help_visible_height.get().max(1);
         let max_scroll = lines_count.saturating_sub(visible_h);
-        if delta < 0 {
-            self.accessibility_help_popup.scroll_offset = self
-                .accessibility_help_popup
-                .scroll_offset
-                .saturating_sub((-delta) as usize);
-        } else {
-            self.accessibility_help_popup.scroll_offset =
-                (self.accessibility_help_popup.scroll_offset + delta as usize).min(max_scroll);
-        }
+        self.accessibility_help_popup.scroll_offset = apply_scroll_delta(
+            self.accessibility_help_popup.scroll_offset,
+            delta,
+            max_scroll,
+        );
     }
 
     pub fn scroll_shortcut_help(&mut self, delta: i32) {
         let lines_count = Self::build_shortcut_help_lines(&self.config).len();
         let visible_h = self.help_visible_height.get().max(1);
         let max_scroll = lines_count.saturating_sub(visible_h);
-        if delta < 0 {
-            self.help_scroll_offset = self
-                .help_scroll_offset
-                .saturating_sub((-delta) as usize);
-        } else {
-            self.help_scroll_offset =
-                (self.help_scroll_offset + delta as usize).min(max_scroll);
-        }
+        self.help_scroll_offset = apply_scroll_delta(self.help_scroll_offset, delta, max_scroll);
     }
 
     pub fn build_accessibility_help_lines(&self) -> Vec<String> {
         let base = &self.config.shortcuts.base_shortcut;
-        let hc_status = if self.config.accessibility.high_contrast { "ON" } else { "OFF" };
-        let sr_status = if self.config.accessibility.screen_reader_mode { "ON" } else { "OFF" };
-        let rm_status = if self.config.accessibility.reduced_motion { "ON" } else { "OFF" };
-        let a11y_status = if self.config.accessibility.enabled { "ON" } else { "OFF" };
+        let on_off = |flag: bool| if flag { "ON" } else { "OFF" };
 
         vec![
             "=== VIMAI ACCESSIBILITY & WCAG 2.1/2.2 GUIDE ===".to_string(),
             format!(
                 "Status: [Accessibility: {}] [High-Contrast: {}] [Screen-Reader: {}] [Reduced-Motion: {}]",
-                a11y_status, hc_status, sr_status, rm_status
+                on_off(self.config.accessibility.enabled),
+                on_off(self.config.accessibility.high_contrast),
+                on_off(self.config.accessibility.screen_reader_mode),
+                on_off(self.config.accessibility.reduced_motion),
             ),
             "────────────────────────────────────────────────────────────────────────".to_string(),
             "".to_string(),

@@ -1,7 +1,9 @@
 use std::{
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Output},
 };
+
+use crate::shared::run_git_porcelain;
 
 #[derive(Debug, Clone)]
 pub struct GitFileEntry {
@@ -44,58 +46,41 @@ pub fn query_branches(cwd: &Path) -> Vec<String> {
 
 pub fn query_git_status(cwd: &Path) -> Vec<GitFileEntry> {
     let mut entries = Vec::new();
-    let status_out = Command::new("git")
-        .args(["status", "--porcelain=1", "-uall"])
-        .current_dir(cwd)
-        .output();
-    if let Ok(out) = status_out {
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        for line in stdout.lines() {
-            if line.len() < 3 {
-                continue;
-            }
-            let x = &line[0..1];
-            let y = &line[1..2];
-            let file_str = line[3..].trim();
-            let path = cwd.join(file_str);
-
-            if x != " " && x != "?" {
-                entries.push(GitFileEntry {
-                    path: path.clone(),
-                    status: x.to_string(),
-                    staged: true,
-                });
-            }
-            if y != " " && y != "?" {
-                entries.push(GitFileEntry {
-                    path: path.clone(),
-                    status: y.to_string(),
-                    staged: false,
-                });
-            } else if x == "?" {
-                entries.push(GitFileEntry {
-                    path,
-                    status: "?".to_string(),
-                    staged: false,
-                });
-            }
+    let Some(parsed) = run_git_porcelain(cwd) else {
+        return entries;
+    };
+    for item in parsed {
+        let path = cwd.join(&item.rel_path);
+        if item.index_status != ' ' && item.index_status != '?' {
+            entries.push(GitFileEntry {
+                path: path.clone(),
+                status: item.index_status.to_string(),
+                staged: true,
+            });
+        }
+        if item.worktree_status != ' ' && item.worktree_status != '?' {
+            entries.push(GitFileEntry {
+                path: path.clone(),
+                status: item.worktree_status.to_string(),
+                staged: false,
+            });
+        } else if item.index_status == '?' {
+            entries.push(GitFileEntry {
+                path,
+                status: "?".to_string(),
+                staged: false,
+            });
         }
     }
     entries
 }
 
 pub fn run_git_stage_all(cwd: &Path) {
-    let _ = Command::new("git")
-        .args(["add", "-A"])
-        .current_dir(cwd)
-        .status();
+    let _ = Command::new("git").args(["add", "-A"]).current_dir(cwd).status();
 }
 
 pub fn run_git_unstage_all(cwd: &Path) {
-    let _ = Command::new("git")
-        .args(["reset"])
-        .current_dir(cwd)
-        .status();
+    let _ = Command::new("git").args(["reset"]).current_dir(cwd).status();
 }
 
 pub fn run_git_commit(cwd: &Path, message: &str) {
@@ -107,31 +92,34 @@ pub fn run_git_commit(cwd: &Path, message: &str) {
     }
 }
 
+fn format_git_stderr_result(
+    out: std::io::Result<Output>,
+    ok_fallback: String,
+    err_fallback: String,
+) -> Result<String, String> {
+    match out {
+        Ok(o) => {
+            let msg = String::from_utf8_lossy(&o.stderr).trim().to_string();
+            if o.status.success() {
+                Ok(if msg.is_empty() { ok_fallback } else { msg })
+            } else {
+                Err(if msg.is_empty() { err_fallback } else { msg })
+            }
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 pub fn run_git_checkout(cwd: &Path, branch: &str) -> Result<String, String> {
     let out = Command::new("git")
         .args(["checkout", branch])
         .current_dir(cwd)
         .output();
-    match out {
-        Ok(o) => {
-            if o.status.success() {
-                let msg = String::from_utf8_lossy(&o.stderr).trim().to_string();
-                if msg.is_empty() {
-                    Ok(format!("Switched to branch '{}'", branch))
-                } else {
-                    Ok(msg)
-                }
-            } else {
-                let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
-                if err.is_empty() {
-                    Err(format!("Failed to checkout branch '{}'", branch))
-                } else {
-                    Err(err)
-                }
-            }
-        }
-        Err(e) => Err(e.to_string()),
-    }
+    format_git_stderr_result(
+        out,
+        format!("Switched to branch '{}'", branch),
+        format!("Failed to checkout branch '{}'", branch),
+    )
 }
 
 pub fn run_git_checkout_new_branch(cwd: &Path, new_branch: &str) -> Result<String, String> {
@@ -139,42 +127,24 @@ pub fn run_git_checkout_new_branch(cwd: &Path, new_branch: &str) -> Result<Strin
         .args(["checkout", "-b", new_branch])
         .current_dir(cwd)
         .output();
-    match out {
-        Ok(o) => {
-            if o.status.success() {
-                let msg = String::from_utf8_lossy(&o.stderr).trim().to_string();
-                if msg.is_empty() {
-                    Ok(format!("Switched to a new branch '{}'", new_branch))
-                } else {
-                    Ok(msg)
-                }
-            } else {
-                let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
-                if err.is_empty() {
-                    Err(format!("Failed to create branch '{}'", new_branch))
-                } else {
-                    Err(err)
-                }
-            }
-        }
-        Err(e) => Err(e.to_string()),
-    }
+    format_git_stderr_result(
+        out,
+        format!("Switched to a new branch '{}'", new_branch),
+        format!("Failed to create branch '{}'", new_branch),
+    )
 }
 
 pub fn run_git_push(cwd: &Path) -> Result<String, String> {
-    let out = Command::new("git")
-        .args(["push"])
-        .current_dir(cwd)
-        .output();
+    let out = Command::new("git").args(["push"]).current_dir(cwd).output();
     match out {
         Ok(o) => {
             if o.status.success() {
                 let msg = String::from_utf8_lossy(&o.stderr).trim().to_string();
-                if msg.is_empty() {
-                    Ok("Push successful".to_string())
+                Ok(if msg.is_empty() {
+                    "Push successful".to_string()
                 } else {
-                    Ok(msg)
-                }
+                    msg
+                })
             } else {
                 let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
                 if err.contains("has no upstream branch") || err.contains("--set-upstream") {
@@ -184,9 +154,10 @@ pub fn run_git_push(cwd: &Path) -> Result<String, String> {
                         .current_dir(cwd)
                         .output();
                     match out2 {
-                        Ok(o2) if o2.status.success() => {
-                            Ok(format!("Push successful (set upstream to origin/{})", current_branch))
-                        }
+                        Ok(o2) if o2.status.success() => Ok(format!(
+                            "Push successful (set upstream to origin/{})",
+                            current_branch
+                        )),
                         Ok(o2) => Err(String::from_utf8_lossy(&o2.stderr).trim().to_string()),
                         Err(e2) => Err(e2.to_string()),
                     }
@@ -200,4 +171,3 @@ pub fn run_git_push(cwd: &Path) -> Result<String, String> {
         Err(e) => Err(e.to_string()),
     }
 }
-

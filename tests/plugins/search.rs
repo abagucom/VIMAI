@@ -183,4 +183,20 @@ fn search_plugin_wrapped_flags_results_click_and_selected_index() {
     }
 }
 
+#[test]
+fn search_plugin_executes_search() {
+    let dir = tempdir().unwrap();
+    let path = dir.path();
+    let file = path.join("example.txt");
+    fs::write(&file, "first line\nneedle in haystack\nthird line\n").unwrap();
+
+    let mut plugin = SearchPlugin::new(path);
+    plugin.query = "needle".to_string();
+    plugin.execute_search();
+
+    assert_eq!(plugin.results.len(), 1);
+    assert_eq!(plugin.results[0].line_number, 2);
+    assert!(plugin.results[0].line_text.contains("needle in haystack"));
+}
+
 

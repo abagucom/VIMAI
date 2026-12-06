@@ -1,0 +1,187 @@
+use ratatui::{
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+};
+
+use crate::config::Config;
+use crate::ui::{icons::DEFAULT_SEPARATOR, UiTheme};
+
+use super::super::types::VimaiApp;
+
+impl VimaiApp {
+    pub fn build_shortcut_help_lines(config: &Config) -> Vec<String> {
+        let base = &config.shortcuts.base_shortcut;
+        vec![
+            format!("Shortcuts Reference (Base: {})", base),
+            DEFAULT_SEPARATOR.to_string(),
+            format!("  {}+v            : split vertically", base),
+            format!("  {}+h            : split horizontally", base),
+            format!("  {}+z            : toggle expand/collapse pane", base),
+            format!("  {}+t            : new tab", base),
+            format!("  {}+]            : next tab", base),
+            format!("  {}+[            : previous tab", base),
+            format!("  ctrl+w / {}+w   : close pane", base),
+            format!("  {}+r            : reset layout", base),
+            format!("  {}+Left/Right   : resize width dec/inc", base),
+            format!("  {}+Down/Up      : resize height dec/inc", base),
+            "  Tab             : focus next panel".to_string(),
+            "  Shift+Tab       : focus previous panel".to_string(),
+            format!("  {}+m            : toggle shortcuts help", base),
+            format!("  {}+s            : save workspace state", base),
+            format!("  {}+q            : quit", base),
+            format!("  ctrl+e / {}+e   : open file search", base),
+            format!("  ctrl+shift+f / {}+f: open search", base),
+            format!("  ctrl+shift+e / {}+shift+e: open explorer", base),
+            format!("  ctrl+shift+p / {}+p: open command palette", base),
+            format!("  ctrl+shift+a / {}+a: open aicoder", base),
+            "  ctrl+o          : open file in editor".to_string(),
+            "  ctrl+k ctrl+o   : open folder in new window".to_string(),
+            "  ctrl+n          : new tab in editor".to_string(),
+            "  ctrl+s          : save file in editor".to_string(),
+            "".to_string(),
+            "Accessibility (WCAG 2.1/2.2):".to_string(),
+            format!("  F1 / {}+?        : accessibility & WCAG help guide", base),
+            format!("  {}+f1 / {}+f2    : toggle a11y / high contrast", base, base),
+            format!("  {}+f3 / {}+f4    : toggle screen reader / reduced motion", base, base),
+            "  F6              : skip to main content / cycle landmarks".to_string(),
+            "".to_string(),
+            "Explorer only:".to_string(),
+            "  Space / Shift+Up/Down : select/deselect multiple files".to_string(),
+            "  c               : compare selected files (vimdiff)".to_string(),
+            "  Esc             : clear multi-file selection".to_string(),
+            "  browse and open external file from explorer".to_string(),
+            "  browse and add external dir from explorer".to_string(),
+            "  open workspace picker from explorer".to_string(),
+            "  create file from explorer".to_string(),
+            "  create dir from explorer".to_string(),
+            "  remove selected external file or dir".to_string(),
+            "docs/neovim-shortcuts-reference.md".to_string(),
+        ]
+    }
+
+    fn status_bar_items(config: &Config) -> Vec<(&'static str, String)> {
+        let base = if config.shortcuts.base_shortcut.is_empty() || config.shortcuts.base_shortcut == "ctrl" {
+            "alt"
+        } else {
+            &config.shortcuts.base_shortcut
+        };
+
+        let clean_bind = |raw: Option<&String>, fallback: &str| -> String {
+            if let Some(s) = raw {
+                let cleaned = s
+                    .replace("${base_shortcut}+", "")
+                    .replace(&format!("{}+", base), "")
+                    .replace("alt+", "")
+                    .replace("ctrl+", "");
+                if cleaned.is_empty() {
+                    fallback.to_string()
+                } else {
+                    cleaned
+                }
+            } else {
+                fallback.to_string()
+            }
+        };
+
+        let v_bind = clean_bind(config.shortcuts.split_vertical.first(), "v");
+        let h_bind = clean_bind(config.shortcuts.split_horizontal.first(), "h");
+        let expand_bind = clean_bind(config.shortcuts.toggle_pane_expand.first(), "z");
+        let tab_bind = clean_bind(config.shortcuts.new_tab.first(), "t");
+        let reset_bind = clean_bind(config.shortcuts.reset_layout.first(), "r");
+        let close_bind = clean_bind(
+            config
+                .shortcuts
+                .close_pane
+                .iter()
+                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
+            "w",
+        );
+
+        vec![
+            ("File Search ", "alt+e".to_string()),
+            ("Search ", "alt+f".to_string()),
+            ("Split ", format!("alt+{},{}", v_bind, h_bind)),
+            ("Expand/Collapse ", format!("alt+{}", expand_bind)),
+            ("New Tab ", format!("alt+{}", tab_bind)),
+            ("Reset Layout ", format!("alt+{}", reset_bind)),
+            ("Close ", format!("alt+{}", close_bind)),
+            ("Resize ", "alt+arrows".to_string()),
+            ("Focus ", "Tab/Shift+Tab".to_string()),
+            ("Help ", "alt+m".to_string()),
+            ("Quit ", "alt+q".to_string()),
+        ]
+    }
+
+    pub fn build_status_bar_content(config: &Config) -> String {
+        let items: Vec<String> = Self::status_bar_items(config)
+            .into_iter()
+            .map(|(label, key)| format!("{}{}", label, key))
+            .collect();
+        let mut content = format!(" {}", items.join(" | "));
+        if config.accessibility.high_contrast {
+            content.push_str(" | [WCAG AAA]");
+        } else if config.accessibility.enabled {
+            content.push_str(" | [A11y: ON]");
+        }
+        if config.accessibility.screen_reader_mode {
+            content.push_str(" | [ScreenReader]");
+        }
+        if config.accessibility.reduced_motion {
+            content.push_str(" | [ReducedMotion]");
+        }
+        content
+    }
+
+    pub fn build_status_bar_line<'a>(config: &Config) -> Line<'a> {
+        let theme = UiTheme::from_config(&config.accessibility);
+        let (badge_style, label_style, key_style, sep_style) = if theme.high_contrast {
+            (
+                Style::default().bg(Color::Black).fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::White),
+            )
+        } else {
+            (
+                Style::default().bg(theme.bg_status_badge).fg(theme.fg_primary).add_modifier(Modifier::BOLD),
+                Style::default().fg(theme.fg_primary).add_modifier(Modifier::BOLD),
+                Style::default().fg(theme.fg_focus).add_modifier(Modifier::BOLD),
+                Style::default().fg(theme.fg_sep),
+            )
+        };
+
+        let mut spans = vec![Span::styled(" VIMAI ", badge_style)];
+        let a11y_badge_style =
+            Style::default().bg(Color::Yellow).fg(Color::Black).add_modifier(Modifier::BOLD);
+
+        if config.accessibility.high_contrast {
+            spans.push(Span::styled(" [WCAG AAA] ", a11y_badge_style));
+        } else if config.accessibility.enabled {
+            spans.push(Span::styled(" [A11y: ON] ", a11y_badge_style));
+        }
+        if config.accessibility.screen_reader_mode {
+            spans.push(Span::styled(
+                " [ScreenReader] ",
+                Style::default().bg(Color::Cyan).fg(Color::Black).add_modifier(Modifier::BOLD),
+            ));
+        }
+        if config.accessibility.reduced_motion {
+            spans.push(Span::styled(
+                " [ReducedMotion] ",
+                Style::default().bg(Color::White).fg(Color::Black).add_modifier(Modifier::BOLD),
+            ));
+        }
+
+        for (idx, (label, key)) in Self::status_bar_items(config).into_iter().enumerate() {
+            spans.push(if idx == 0 {
+                Span::raw(" ")
+            } else {
+                Span::styled(" | ", sep_style)
+            });
+            spans.push(Span::styled(label, label_style));
+            spans.push(Span::styled(key, key_style));
+        }
+
+        Line::from(spans)
+    }
+}

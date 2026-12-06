@@ -1,11 +1,11 @@
 use std::{
-    env,
-    fs,
+    env, fs,
     path::{Path, PathBuf},
     process::Command,
 };
 
 use super::super::types::{OpenFolderPopup, VimaiApp};
+use super::suggestions::{clamp_selection_index, filter_path_suggestions};
 
 impl VimaiApp {
     pub fn show_open_folder_popup(&mut self) {
@@ -30,26 +30,15 @@ impl VimaiApp {
     }
 
     pub fn filtered_folder_suggestions(&self) -> Vec<PathBuf> {
-        if self.open_folder_popup.input.trim().is_empty() {
-            self.open_folder_popup.suggestions.clone()
-        } else {
-            let query = self.open_folder_popup.input.trim().to_lowercase();
-            self.open_folder_popup
-                .suggestions
-                .iter()
-                .filter(|p| p.to_string_lossy().to_lowercase().contains(&query))
-                .cloned()
-                .collect()
-        }
+        filter_path_suggestions(
+            &self.open_folder_popup.suggestions,
+            &self.open_folder_popup.input,
+        )
     }
 
     pub fn clamp_open_folder_selection(&mut self) {
         let count = self.filtered_folder_suggestions().len();
-        if count == 0 {
-            self.open_folder_popup.selected_index = 0;
-        } else if self.open_folder_popup.selected_index >= count {
-            self.open_folder_popup.selected_index = count - 1;
-        }
+        clamp_selection_index(&mut self.open_folder_popup.selected_index, count);
     }
 
     pub fn scan_folder_suggestions(&self) -> Vec<PathBuf> {
@@ -126,29 +115,25 @@ impl VimaiApp {
             return;
         }
 
-        let mut spawned = false;
-        let terms = [
-            ("x-terminal-emulator", vec!["-e", current_exe.to_str().unwrap_or("vimai")]),
-            ("gnome-terminal", vec!["--", current_exe.to_str().unwrap_or("vimai")]),
-            ("ptyxis", vec!["--", current_exe.to_str().unwrap_or("vimai")]),
-            ("alacritty", vec!["-e", current_exe.to_str().unwrap_or("vimai")]),
-            ("kitty", vec![current_exe.to_str().unwrap_or("vimai")]),
-            ("konsole", vec!["-e", current_exe.to_str().unwrap_or("vimai")]),
-            ("wezterm", vec!["start", "--", current_exe.to_str().unwrap_or("vimai")]),
-            ("xterm", vec!["-e", current_exe.to_str().unwrap_or("vimai")]),
+        let bin = current_exe.to_str().unwrap_or("vimai");
+        let terms: [(&str, Vec<&str>); 8] = [
+            ("x-terminal-emulator", vec!["-e", bin]),
+            ("gnome-terminal", vec!["--", bin]),
+            ("ptyxis", vec!["--", bin]),
+            ("alacritty", vec!["-e", bin]),
+            ("kitty", vec![bin]),
+            ("konsole", vec!["-e", bin]),
+            ("wezterm", vec!["start", "--", bin]),
+            ("xterm", vec!["-e", bin]),
         ];
 
-        for (term, args) in terms {
-            if Command::new(term)
-                .args(&args)
+        let spawned = terms.iter().any(|(term, args)| {
+            Command::new(term)
+                .args(args)
                 .current_dir(&folder_path)
                 .spawn()
                 .is_ok()
-            {
-                spawned = true;
-                break;
-            }
-        }
+        });
 
         if !spawned {
             let _ = Command::new(&current_exe)
@@ -159,4 +144,3 @@ impl VimaiApp {
         self.status_message = Some(format!("Opened '{}' in new window", display_name));
     }
 }
-

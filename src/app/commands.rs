@@ -2,9 +2,46 @@ use std::path::Path;
 
 use crate::layout::SplitDirection;
 use crate::plugins::SidebarCommand;
-use super::types::{PRIMARY_PANE_ID, VimaiApp};
+
+use super::types::{ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID, VimaiApp};
 
 impl VimaiApp {
+    pub(crate) fn activate_sidebar_view(&mut self, id: &str) {
+        let cmds = self.sidebar_host.activate_view(id);
+        self.focused = "sidebar".to_string();
+        for c in cmds {
+            self.apply_sidebar_command(c);
+        }
+    }
+
+    fn run_explorer_action(&mut self, action: &str) {
+        self.sidebar_host.activate_view("explorer");
+        self.focused = "sidebar".to_string();
+        let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
+            plugin.execute_file_action(action)
+        } else {
+            Vec::new()
+        };
+        for c in cmds {
+            self.apply_sidebar_command(c);
+        }
+    }
+
+    fn is_sidebar_focused(&self, include_nav_icons: bool) -> bool {
+        let nav_id = NAV_PANE_ID.to_string();
+        if self.focused == nav_id || self.focused == "sidebar" {
+            return true;
+        }
+        if include_nav_icons {
+            let icons_id = ICONS_PANE_ID.to_string();
+            return self.focused == icons_id
+                || self.focused == "sidebarNav"
+                || self.focused == "0"
+                || self.focused == "1";
+        }
+        false
+    }
+
     pub fn remove_folder_from_workspace(&mut self, target: Option<&Path>) {
         if self.workspace_roots.len() <= 1 {
             self.status_message = Some("Workspace must contain at least one folder".to_string());
@@ -19,10 +56,10 @@ impl VimaiApp {
             {
                 Some(self.workspace_roots.remove(pos))
             } else {
-                Some(self.workspace_roots.pop().unwrap())
+                self.workspace_roots.pop()
             }
         } else {
-            Some(self.workspace_roots.pop().unwrap())
+            self.workspace_roots.pop()
         };
 
         if let Some(ref r) = removed {
@@ -45,42 +82,20 @@ impl VimaiApp {
                 self.on_focus_editor();
                 self.focused = PRIMARY_PANE_ID.to_string();
             }
-            SidebarCommand::FocusSidebarNav => {
-                self.focused = "sidebarNav".to_string();
-            }
-            SidebarCommand::ActivateView(id) => {
-                let cmds = self.sidebar_host.activate_view(&id);
-                self.focused = "sidebar".to_string();
-                for c in cmds {
-                    self.apply_sidebar_command(c);
-                }
-            }
+            SidebarCommand::FocusSidebarNav => self.focused = "sidebarNav".to_string(),
+            SidebarCommand::ActivateView(id) => self.activate_sidebar_view(&id),
             SidebarCommand::OpenFile { path, line, focus, .. } => {
                 self.open_file_in_editor_with_focus(&path, line, focus);
             }
-            SidebarCommand::CompareFiles(paths) => {
-                self.compare_files_in_editor(&paths);
-            }
-            SidebarCommand::OpenWorkspacePicker => {
-                self.sidebar_host.activate_view("explorer");
-                self.focused = "sidebar".to_string();
-            }
-            SidebarCommand::OpenExternalFilePicker => {
-                self.show_open_file_popup();
-            }
-            SidebarCommand::OpenExternalFolderPicker => {
-                self.show_open_folder_popup();
-            }
-            SidebarCommand::OpenFolderInNewWindow(folder) => {
-                if let Some(path) = folder {
-                    self.open_folder_in_new_window(&path);
-                } else {
-                    self.show_open_folder_popup();
-                }
-            }
-            SidebarCommand::RemoveExternal => {
-                self.remove_folder_from_workspace(None);
-            }
+            SidebarCommand::CompareFiles(paths) => self.compare_files_in_editor(&paths),
+            SidebarCommand::OpenWorkspacePicker => self.activate_sidebar_view("explorer"),
+            SidebarCommand::OpenExternalFilePicker => self.show_open_file_popup(),
+            SidebarCommand::OpenExternalFolderPicker => self.show_open_folder_popup(),
+            SidebarCommand::OpenFolderInNewWindow(folder) => match folder {
+                Some(path) => self.open_folder_in_new_window(&path),
+                None => self.show_open_folder_popup(),
+            },
+            SidebarCommand::RemoveExternal => self.remove_folder_from_workspace(None),
             SidebarCommand::RemoveFolderFromWorkspace(target) => {
                 let actual_target = target.or_else(|| {
                     self.sidebar_host
@@ -116,62 +131,14 @@ impl VimaiApp {
                 self.workspace_roots = roots.clone();
                 self.sidebar_host.notify_roots_changed(&roots);
             }
-            SidebarCommand::RenameFile(target) => {
-                self.show_rename_popup(target, Some(false));
-            }
-            SidebarCommand::RenameFolder(target) => {
-                self.show_rename_popup(target, Some(true));
-            }
-            SidebarCommand::CreateFile => {
-                self.sidebar_host.activate_view("explorer");
-                self.focused = "sidebar".to_string();
-                let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
-                    plugin.execute_file_action("create-auto-file")
-                } else {
-                    Vec::new()
-                };
-                for c in cmds {
-                    self.apply_sidebar_command(c);
-                }
-            }
-            SidebarCommand::CreateFolder => {
-                self.sidebar_host.activate_view("explorer");
-                self.focused = "sidebar".to_string();
-                let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
-                    plugin.execute_file_action("create-auto-dir")
-                } else {
-                    Vec::new()
-                };
-                for c in cmds {
-                    self.apply_sidebar_command(c);
-                }
-            }
-            SidebarCommand::DeleteSelected => {
-                self.sidebar_host.activate_view("explorer");
-                self.focused = "sidebar".to_string();
-                let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
-                    plugin.execute_file_action("delete")
-                } else {
-                    Vec::new()
-                };
-                for c in cmds {
-                    self.apply_sidebar_command(c);
-                }
-            }
-            SidebarCommand::RestoreDeleted => {
-                self.sidebar_host.activate_view("explorer");
-                self.focused = "sidebar".to_string();
-                let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
-                    plugin.execute_file_action("restore")
-                } else {
-                    Vec::new()
-                };
-                for c in cmds {
-                    self.apply_sidebar_command(c);
-                }
-            }
+            SidebarCommand::RenameFile(target) => self.show_rename_popup(target, Some(false)),
+            SidebarCommand::RenameFolder(target) => self.show_rename_popup(target, Some(true)),
+            SidebarCommand::CreateFile => self.run_explorer_action("create-auto-file"),
+            SidebarCommand::CreateFolder => self.run_explorer_action("create-auto-dir"),
+            SidebarCommand::DeleteSelected => self.run_explorer_action("delete"),
+            SidebarCommand::RestoreDeleted => self.run_explorer_action("restore"),
             SidebarCommand::SaveWorkspace(name) => {
-                let saved_name = if name.is_empty() { None } else { Some(name.clone()) };
+                let saved_name = (!name.is_empty()).then(|| name.clone());
                 self.workspace_name = saved_name.clone();
                 self.sidebar_host.notify_workspace_name(saved_name);
                 let display = if name.is_empty() {
@@ -182,41 +149,29 @@ impl VimaiApp {
                 self.status_message = Some(display);
             }
             SidebarCommand::OpenFlowCanvas => {
-                let prev_focused = self.focused.clone();
-                let was_sidebar = self.focused == crate::app::types::NAV_PANE_ID.to_string()
-                    || self.focused == "sidebar"
-                    || self.focused == crate::app::types::ICONS_PANE_ID.to_string()
-                    || self.focused == "sidebarNav"
-                    || self.focused == "0"
-                    || self.focused == "1";
+                let prev = self.focused.clone();
+                let was_sidebar = self.is_sidebar_focused(true);
                 self.open_default_flow_canvas();
                 if was_sidebar {
-                    self.focused = prev_focused;
+                    self.focused = prev;
                 }
             }
             SidebarCommand::OpenCustomFlowCanvas => {
-                let prev_focused = self.focused.clone();
-                let was_sidebar = self.focused == crate::app::types::NAV_PANE_ID.to_string()
-                    || self.focused == "sidebar"
-                    || self.focused == crate::app::types::ICONS_PANE_ID.to_string()
-                    || self.focused == "sidebarNav"
-                    || self.focused == "0"
-                    || self.focused == "1";
+                let prev = self.focused.clone();
+                let was_sidebar = self.is_sidebar_focused(true);
                 self.open_custom_flow_canvas();
                 if was_sidebar {
-                    self.focused = prev_focused;
+                    self.focused = prev;
                 }
             }
-            SidebarCommand::CloseFlowCanvas => {
-                self.close_flow_canvas();
-            }
+            SidebarCommand::CloseFlowCanvas => self.close_flow_canvas(),
             SidebarCommand::RunFlowPipeline => {
-                let prev_focused = self.focused.clone();
-                let was_sidebar = self.focused == crate::app::types::NAV_PANE_ID.to_string() || self.focused == "sidebar";
+                let prev = self.focused.clone();
+                let was_sidebar = self.is_sidebar_focused(false);
                 self.open_flow_canvas();
                 self.active_flow_canvas_mut().start_pipeline();
                 if was_sidebar {
-                    self.focused = prev_focused;
+                    self.focused = prev;
                 }
             }
             SidebarCommand::ScrollSidebar(delta) => {
@@ -227,4 +182,3 @@ impl VimaiApp {
         }
     }
 }
-

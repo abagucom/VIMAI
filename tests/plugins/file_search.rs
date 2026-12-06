@@ -72,3 +72,19 @@ fn file_search_render_lines_non_empty() {
     assert!(!lines.is_empty());
 }
 
+#[test]
+fn file_search_finds_files() {
+    let dir = tempdir().unwrap();
+    let path = dir.path();
+    fs::write(path.join("app.rs"), "fn main() {}").unwrap();
+    fs::write(path.join("lib.rs"), "pub mod app;").unwrap();
+
+    let mut plugin = FileSearchPlugin::new(path);
+    assert_eq!(plugin.matched_files.len(), 2);
+
+    plugin.query = "app".to_string();
+    plugin.refresh_files();
+    assert_eq!(plugin.matched_files.len(), 1);
+    assert!(plugin.matched_files[0].ends_with("app.rs"));
+}
+

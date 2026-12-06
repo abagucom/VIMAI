@@ -8,6 +8,9 @@ use vimai::ui::{
     vt100_color_to_ratatui,
 };
 
+#[path = "ui/theme_and_scroll.rs"]
+mod theme_and_scroll;
+
 // ──── contains_point ─────────────────────────────────────────────────────────
 
 #[test]
